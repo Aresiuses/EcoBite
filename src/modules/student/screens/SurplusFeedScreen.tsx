@@ -1,0 +1,340 @@
+// UC-S04: Browse & filter live surplus listings (Supabase Realtime).
+// UC-S03: In-app alert when a new drop matching the student's preferences goes live.
+// UC-S05: Atomic reservation via reserve_surplus_food RPC -> QR pass.
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import {
+    View, Text, FlatList, ScrollView, StyleSheet, RefreshControl,
+    ActivityIndicator, Alert, TouchableOpacity, Switch,
+} from 'react-native';
+import { supabase } from '../../../lib/supabase';
+import Chip from '../components/Chip';
+import ListingCard from '../components/ListingCard';
+import QrPassModal, { QrPass } from '../components/QrPassModal';
+import {
+    CAMPUS_HUBS, COLORS, FOOD_CATEGORIES, PICKUP_FILTERS, PRICE_FILTERS, PickupFilter, PriceFilter,
+} from '../constants';
+import { FeedListing, StudentProfile } from '../types';
+import {
+    allergenConflicts, extractQrToken, formatPrice, matchesPreferences, meetsDiet, minutesLeft,
+} from '../utils';
+
+const LISTING_SELECT = '*, vendors(stall_name, campus_hub, halal_certified)';
+
+interface Props {
+    profile: StudentProfile | null;
+    onReserved: () => void; // lets the navigator refresh "My Passes"
+}
+
+export default function SurplusFeedScreen({ profile, onReserved }: Props) {
+    const [listings, setListings] = useState<FeedListing[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const [reservingId, setReservingId] = useState<string | null>(null);
+    const [pass, setPass] = useState<QrPass | null>(null);
+    const [alertListing, setAlertListing] = useState<FeedListing | null>(null);
+    const [, setTick] = useState(0); // re-render every 30s so countdowns + auto-expiry stay fresh
+
+    // Filters
+    const [price, setPrice] = useState<PriceFilter>('all');
+    const [hub, setHub] = useState<string | null>(null);
+    const [category, setCategory] = useState<string | null>(null);
+    const [pickup, setPickup] = useState<PickupFilter>('any');
+    const [myDietOnly, setMyDietOnly] = useState(true);
+    const [showFilters, setShowFilters] = useState(false);
+
+    const profileRef = useRef(profile);
+    profileRef.current = profile;
+
+    const fetchListings = useCallback(async () => {
+        const { data, error } = await supabase
+            .from('listings')
+            .select(LISTING_SELECT)
+            .eq('status', 'active')
+            .gt('remaining_portions', 0)
+            .gt('expires_at', new Date().toISOString())
+            .order('expires_at', { ascending: true });
+
+        if (error) {
+            console.warn('[student] fetch listings failed:', error.message);
+        } else {
+            setListings((data ?? []) as FeedListing[]);
+        }
+        setLoading(false);
+        setRefreshing(false);
+    }, []);
+
+    // Initial load + Realtime subscription
+    useEffect(() => {
+        fetchListings();
+
+        const channel = supabase
+            .channel('student-feed-listings')
+            .on('postgres_changes', { event: '*', schema: 'public', table: 'listings' }, async (payload) => {
+                // Re-fetch so we always get the vendor join and correct ordering.
+                fetchListings();
+
+                // UC-S03: new drop alert if it matches the student's preferences
+                if (payload.eventType === 'INSERT' && profileRef.current?.notify_new_drops !== false) {
+                    const { data } = await supabase
+                        .from('listings')
+                        .select(LISTING_SELECT)
+                        .eq('id', (payload.new as { id: string }).id)
+                        .single();
+                    if (data && matchesPreferences(data as FeedListing, profileRef.current)) {
+                        setAlertListing(data as FeedListing);
+                    }
+                }
+            })
+            .subscribe();
+
+        const timer = setInterval(() => setTick((t) => t + 1), 30000);
+
+        return () => {
+            supabase.removeChannel(channel);
+            clearInterval(timer);
+        };
+    }, [fetchListings]);
+
+    // Auto-hide the alert banner after 8s
+    useEffect(() => {
+        if (!alertListing) return;
+        const t = setTimeout(() => setAlertListing(null), 8000);
+        return () => clearTimeout(t);
+    }, [alertListing]);
+
+    const visible = useMemo(() => {
+        return listings.filter((l) => {
+            if (minutesLeft(l.expires_at) < 0) return false; // client-side auto-expiry
+            if (l.remaining_portions <= 0) return false;
+            if (price === 'free' && l.discounted_price > 0) return false;
+            if (price === 'discounted' && l.discounted_price <= 0) return false;
+            if (hub && l.vendors?.campus_hub !== hub) return false;
+            if (category && l.food_category !== category) return false;
+            if (pickup !== 'any' && minutesLeft(l.expires_at) < Number(pickup)) return false;
+            if (myDietOnly && !meetsDiet(l, profile)) return false;
+            return true;
+        });
+    }, [listings, price, hub, category, pickup, myDietOnly, profile]);
+
+    function confirmReserve(listing: FeedListing) {
+        const conflicts = allergenConflicts(listing, profile);
+        const body = `${listing.item_name} at ${listing.vendors?.stall_name ?? 'vendor'}\n${formatPrice(
+            listing.discounted_price
+        )} · pay at the counter\n\nYou'll have up to 15 minutes to collect it.`;
+
+        if (conflicts.length > 0) {
+            Alert.alert(
+                '⚠️ Allergen warning',
+                `This item contains ${conflicts.join(', ')}, which is on your allergy list. Are you sure you want to reserve it?`,
+                [
+                    { text: 'Cancel', style: 'cancel' },
+                    { text: 'Reserve anyway', style: 'destructive', onPress: () => reserve(listing) },
+                ]
+            );
+        } else {
+            Alert.alert('Reserve 1 portion?', body, [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Reserve', onPress: () => reserve(listing) },
+            ]);
+        }
+    }
+
+    async function reserve(listing: FeedListing) {
+        if (!profile) return;
+        setReservingId(listing.id);
+
+        const { data, error } = await supabase.rpc('reserve_surplus_food', {
+            p_listing_id: listing.id,
+            p_student_id: profile.id,
+            p_portions: 1,
+        });
+
+        if (error) {
+            setReservingId(null);
+            Alert.alert('Could not reserve', error.message);
+            fetchListings();
+            return;
+        }
+
+        // reserve_surplus_food returns { reservation_id, qr_token, status: 'pending' }.
+        // Read the reservation back to get the real pickup_deadline (15-min window).
+        const token = extractQrToken(data);
+        const reservationId = (data as { reservation_id?: string } | null)?.reservation_id;
+        let pickupDeadline = new Date(
+            Math.min(new Date(listing.expires_at).getTime(), Date.now() + 15 * 60000)
+        ).toISOString();
+        if (reservationId) {
+            const { data: row } = await supabase
+                .from('reservations')
+                .select('pickup_deadline')
+                .eq('id', reservationId)
+                .maybeSingle();
+            if (row?.pickup_deadline) pickupDeadline = row.pickup_deadline;
+        }
+
+        setReservingId(null);
+
+        // Optimistic update; Realtime will confirm.
+        setListings((prev) =>
+            prev.map((l) => (l.id === listing.id ? { ...l, remaining_portions: l.remaining_portions - 1 } : l))
+        );
+        onReserved();
+
+        if (!token) {
+            Alert.alert('Reserved!', 'Your pass is in the "My Passes" tab.');
+            return;
+        }
+
+        setPass({
+            qrToken: token,
+            itemName: listing.item_name,
+            stallName: listing.vendors?.stall_name ?? 'Vendor',
+            hub: listing.vendors?.campus_hub ?? '',
+            expiresAt: pickupDeadline,
+        });
+    }
+
+    const activeFilterCount =
+        (price !== 'all' ? 1 : 0) + (hub ? 1 : 0) + (category ? 1 : 0) + (pickup !== 'any' ? 1 : 0);
+
+    return (
+        <View style={styles.container}>
+            {alertListing ? (
+                <TouchableOpacity style={styles.alert} onPress={() => setAlertListing(null)}>
+                    <Text style={styles.alertTitle}>🔔 New surplus drop near you</Text>
+                    <Text style={styles.alertBody}>
+                        {alertListing.item_name} at {alertListing.vendors?.campus_hub},{' '}
+                        {formatPrice(alertListing.discounted_price)}, collect before{' '}
+                        {new Date(alertListing.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </Text>
+                </TouchableOpacity>
+            ) : null}
+
+            <View style={styles.filterHeader}>
+                <View style={styles.priceRow}>
+                    {PRICE_FILTERS.map((p) => (
+                        <Chip
+                            key={p}
+                            label={p === 'all' ? 'All' : p === 'free' ? 'Free' : 'Discounted'}
+                            active={price === p}
+                            onPress={() => setPrice(p)}
+                        />
+                    ))}
+                </View>
+                <TouchableOpacity onPress={() => setShowFilters(!showFilters)}>
+                    <Text style={styles.moreFilters}>
+                        Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''} {showFilters ? '▲' : '▼'}
+                    </Text>
+                </TouchableOpacity>
+            </View>
+
+            {showFilters ? (
+                <ScrollView style={styles.filterPanel} contentContainerStyle={{ paddingBottom: 8 }}>
+                    <Text style={styles.filterLabel}>Campus hub</Text>
+                    <View style={styles.wrap}>
+                        <Chip label="Any" active={!hub} onPress={() => setHub(null)} />
+                        {CAMPUS_HUBS.map((h) => (
+                            <Chip key={h} label={h.replace('Cafeteria ', '')} active={hub === h} onPress={() => setHub(h)} />
+                        ))}
+                    </View>
+                    <Text style={styles.filterLabel}>Food type</Text>
+                    <View style={styles.wrap}>
+                        <Chip label="Any" active={!category} onPress={() => setCategory(null)} />
+                        {FOOD_CATEGORIES.map((c) => (
+                            <Chip key={c} label={c} active={category === c} onPress={() => setCategory(c)} />
+                        ))}
+                    </View>
+                    <Text style={styles.filterLabel}>Time left to pick up</Text>
+                    <View style={styles.wrap}>
+                        {PICKUP_FILTERS.map((p) => (
+                            <Chip
+                                key={p}
+                                label={p === 'any' ? 'Any' : `${p}+ min`}
+                                active={pickup === p}
+                                onPress={() => setPickup(p)}
+                            />
+                        ))}
+                    </View>
+                    <View style={styles.switchRow}>
+                        <Text style={styles.filterLabel}>Only show food that fits my diet</Text>
+                        <Switch
+                            value={myDietOnly}
+                            onValueChange={setMyDietOnly}
+                            trackColor={{ true: COLORS.green, false: COLORS.border }}
+                        />
+                    </View>
+                </ScrollView>
+            ) : null}
+
+            {loading ? (
+                <ActivityIndicator style={{ marginTop: 40 }} color={COLORS.green} />
+            ) : (
+                <FlatList
+                    data={visible}
+                    keyExtractor={(l) => l.id}
+                    contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+                    refreshControl={
+                        <RefreshControl
+                            refreshing={refreshing}
+                            onRefresh={() => {
+                                setRefreshing(true);
+                                fetchListings();
+                            }}
+                        />
+                    }
+                    ListEmptyComponent={
+                        <View style={styles.empty}>
+                            <Text style={styles.emptyEmoji}>🍃</Text>
+                            <Text style={styles.emptyTitle}>No surplus right now</Text>
+                            <Text style={styles.emptyText}>
+                                New drops appear here instantly. Try clearing filters or check back near closing time.
+                            </Text>
+                        </View>
+                    }
+                    renderItem={({ item }) => (
+                        <ListingCard
+                            listing={item}
+                            conflicts={allergenConflicts(item, profile)}
+                            reserving={reservingId === item.id}
+                            onReserve={() => confirmReserve(item)}
+                        />
+                    )}
+                />
+            )}
+
+            <QrPassModal pass={pass} onClose={() => setPass(null)} />
+        </View>
+    );
+}
+
+const styles = StyleSheet.create({
+    container: { flex: 1, backgroundColor: COLORS.bg },
+    alert: { backgroundColor: COLORS.green, margin: 12, marginBottom: 0, borderRadius: 10, padding: 12 },
+    alertTitle: { color: '#fff', fontWeight: '800', fontSize: 14 },
+    alertBody: { color: '#fff', fontSize: 13, marginTop: 2 },
+    filterHeader: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        paddingHorizontal: 16,
+        paddingTop: 12,
+    },
+    priceRow: { flexDirection: 'row', flexWrap: 'wrap', flex: 1 },
+    moreFilters: { color: COLORS.green, fontWeight: '700', fontSize: 13, marginBottom: 6 },
+    filterPanel: {
+        maxHeight: 300,
+        marginHorizontal: 16,
+        backgroundColor: COLORS.card,
+        borderRadius: 12,
+        borderWidth: 1,
+        borderColor: COLORS.border,
+        padding: 12,
+    },
+    filterLabel: { fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6, marginTop: 4 },
+    wrap: { flexDirection: 'row', flexWrap: 'wrap' },
+    switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
+    empty: { alignItems: 'center', marginTop: 60, paddingHorizontal: 30 },
+    emptyEmoji: { fontSize: 40 },
+    emptyTitle: { fontSize: 17, fontWeight: '700', color: COLORS.text, marginTop: 8 },
+    emptyText: { fontSize: 13, color: COLORS.muted, textAlign: 'center', marginTop: 4 },
+});

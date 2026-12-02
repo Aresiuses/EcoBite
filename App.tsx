@@ -1,18 +1,22 @@
 import React, { useState, useEffect } from 'react';
 import {
     SafeAreaView, View, Text, TouchableOpacity,
-    StyleSheet, Platform, StatusBar
+    StyleSheet, Platform, StatusBar, ActivityIndicator
 } from 'react-native';
 import { Session } from '@supabase/supabase-js';
 import { supabase } from './src/lib/supabase';
 import AuthScreen from './src/modules/auth/AuthScreen';
 import VendorProfileScreen from './src/modules/vendor/screens/VendorProfileScreen';
 import QuickDropScreen from "./src/modules/vendor/screens/QuickDropScreen";
+import StudentNavigator from './src/modules/student/StudentNavigator';
 
 type VendorTab = 'quick-drop' | 'profile';
+type Role = 'student' | 'vendor' | 'admin';
 
 export default function App() {
     const [session, setSession] = useState<Session | null>(null);
+    const [role, setRole] = useState<Role | null>(null);
+    const [roleLoading, setRoleLoading] = useState(false);
     const [activeTab, setActiveTab] = useState<VendorTab>('quick-drop')
 
     useEffect(() => {
@@ -27,10 +31,36 @@ export default function App() {
         return () => subscription.unsubscribe();
     }, []);
 
+    // Look up the logged-in user's role so students and vendors see different apps.
+    useEffect(() => {
+        if (!session) {
+            setRole(null);
+            return;
+        }
+        setRoleLoading(true);
+        supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', session.user.id)
+            .single()
+            .then(({ data }) => {
+                setRole((data?.role as Role) ?? 'vendor');
+                setRoleLoading(false);
+            });
+    }, [session]);
+
     if (!session) {
         return (
             <SafeAreaView style={styles.safeArea}>
                 <AuthScreen />
+            </SafeAreaView>
+        );
+    }
+
+    if (roleLoading || !role) {
+        return (
+            <SafeAreaView style={[styles.safeArea, { justifyContent: 'center' }]}>
+                <ActivityIndicator color="#16a34a" />
             </SafeAreaView>
         );
     }
@@ -44,22 +74,28 @@ export default function App() {
                 </TouchableOpacity>
             </View>
 
-            <View style={{ flex: 1 }}>
-                {activeTab === 'quick-drop' ? <QuickDropScreen /> : <VendorProfileScreen />}
-            </View>
+            {role === 'student' ? (
+                <StudentNavigator />
+            ) : (
+                <>
+                    <View style={{ flex: 1 }}>
+                        {activeTab === 'quick-drop' ? <QuickDropScreen /> : <VendorProfileScreen />}
+                    </View>
 
-            <View style={styles.bottomNav}>
-                <TouchableOpacity style={styles.navItem} onPress={() => setActiveTab('quick-drop')}>
-                    <Text style={[styles.navText, activeTab === 'quick-drop' && styles.navTextActive]}>
-                        + Quick Drop
-                    </Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.navItem} onPress={() => setActiveTab('profile')}>
-                    <Text style={[styles.navText, activeTab === 'profile' && styles.navTextActive]}>
-                        Stall Profile
-                    </Text>
-                </TouchableOpacity>
-            </View>
+                    <View style={styles.bottomNav}>
+                        <TouchableOpacity style={styles.navItem} onPress={() => setActiveTab('quick-drop')}>
+                            <Text style={[styles.navText, activeTab === 'quick-drop' && styles.navTextActive]}>
+                                + Quick Drop
+                            </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity style={styles.navItem} onPress={() => setActiveTab('profile')}>
+                            <Text style={[styles.navText, activeTab === 'profile' && styles.navTextActive]}>
+                                Stall Profile
+                            </Text>
+                        </TouchableOpacity>
+                    </View>
+                </>
+            )}
         </SafeAreaView>
     );
 }
@@ -87,7 +123,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         backgroundColor: '#fff',
         borderTopWidth: 1,
-        borderTopColor: 'e2e8f0',
+        borderTopColor: '#e2e8f0',
         paddingVertical: 12,
     },
     navItem: {flex: 1, alignItems: 'center' },

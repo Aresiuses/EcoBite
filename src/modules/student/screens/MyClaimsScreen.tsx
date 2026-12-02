@@ -1,0 +1,292 @@
+// UC-S05/S06: Active QR passes (re-open any time).
+// UC-S07: Per-claim CO2e + points summary (full dashboard lives in the Sustainability module).
+// UC-S09: Claim history + rate the pickup experience.
+import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+    View, Text, SectionList, StyleSheet, TouchableOpacity, RefreshControl, ActivityIndicator, Alert,
+} from 'react-native';
+import { supabase } from '../../../lib/supabase';
+import QrPassModal, { QrPass } from '../components/QrPassModal';
+import RatingModal from '../components/RatingModal';
+import { COLORS } from '../constants';
+import { Reservation, StudentProfile } from '../types';
+import { formatDeadline, formatPrice, minutesLeft } from '../utils';
+
+const RESERVATION_SELECT =
+    '*, listings(*, vendors(stall_name, campus_hub, halal_certified)), reservation_feedback(rating, comment)';
+
+interface Props {
+    profile: StudentProfile | null;
+    refreshKey: number; // bumped by the navigator after a new reservation
+    onProfileChanged: () => void; // re-load profile so CO2/points totals refresh after a claim
+}
+
+function isActive(r: Reservation): boolean {
+    return r.status === 'pending' && minutesLeft(r.pickup_deadline) >= 0;
+}
+
+function statusLabel(r: Reservation): { text: string; color: string } {
+    if (r.status === 'claimed') return { text: 'Collected', color: COLORS.green };
+    if (r.status === 'cancelled') return { text: 'Cancelled', color: COLORS.muted };
+    return { text: 'Not collected', color: COLORS.red }; // 'expired', or still 'pending' past pickup_deadline
+}
+
+export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }: Props) {
+    const [reservations, setReservations] = useState<Reservation[]>([]);
+    const [loading, setLoading] = useState(true);
+    const [refreshing, setRefreshing] = useState(false);
+    const [pass, setPass] = useState<QrPass | null>(null);
+    const [rateTarget, setRateTarget] = useState<Reservation | null>(null);
+    const [submitting, setSubmitting] = useState(false);
+    const [, setTick] = useState(0); // re-render every 30s so the 15-min pickup countdown stays fresh
+
+    useEffect(() => {
+        const timer = setInterval(() => setTick((t) => t + 1), 30000);
+        return () => clearInterval(timer);
+    }, []);
+
+    const fetchReservations = useCallback(async () => {
+        if (!profile) return;
+        const { data, error } = await supabase
+            .from('reservations')
+            .select(RESERVATION_SELECT)
+            .eq('student_id', profile.id)
+            .order('created_at', { ascending: false });
+        if (error) console.warn('[student] fetch reservations failed:', error.message);
+        else setReservations((data ?? []) as Reservation[]);
+        setLoading(false);
+        setRefreshing(false);
+    }, [profile]);
+
+    useEffect(() => {
+        fetchReservations();
+    }, [fetchReservations, refreshKey]);
+
+    // Realtime: when the vendor scans the QR, the reservation flips to 'claimed' -> move it to history.
+    useEffect(() => {
+        if (!profile) return;
+        const channel = supabase
+            .channel(`student-reservations-${profile.id}`)
+            .on(
+                'postgres_changes',
+                { event: 'UPDATE', schema: 'public', table: 'reservations', filter: `student_id=eq.${profile.id}` },
+                (payload) => {
+                    fetchReservations();
+                    if ((payload.new as { status?: string }).status === 'claimed') {
+                        setPass(null);
+                        onProfileChanged();
+                        Alert.alert('Enjoy your meal! 🌱', 'Your claim was verified. Check your CO₂ savings below.');
+                    }
+                }
+            )
+            .subscribe();
+        return () => {
+            supabase.removeChannel(channel);
+        };
+    }, [profile, fetchReservations, onProfileChanged]);
+
+    const sections = useMemo(() => {
+        const active = reservations.filter(isActive);
+        const history = reservations.filter((r) => !isActive(r));
+        return [
+            { title: 'Active passes', data: active },
+            { title: 'History', data: history },
+        ];
+    }, [reservations]);
+
+    const claimedCount = reservations.filter((r) => r.status === 'claimed').length;
+
+    async function submitRating(rating: number, comment: string) {
+        if (!rateTarget || !profile) return;
+        setSubmitting(true);
+        const { error } = await supabase.from('reservation_feedback').insert({
+            reservation_id: rateTarget.id,
+            student_id: profile.id,
+            rating,
+            comment: comment || null,
+        });
+        setSubmitting(false);
+        if (error) {
+            Alert.alert('Could not submit', error.message);
+            return;
+        }
+        setRateTarget(null);
+        fetchReservations();
+        Alert.alert('Thanks!', 'Your feedback helps vendors and other students.');
+    }
+
+    function openPass(r: Reservation) {
+        if (!r.listings) return;
+        setPass({
+            qrToken: r.qr_token,
+            itemName: r.listings.item_name,
+            stallName: r.listings.vendors?.stall_name ?? 'Vendor',
+            hub: r.listings.vendors?.campus_hub ?? '',
+            expiresAt: r.pickup_deadline,
+        });
+    }
+
+    function renderItem({ item, section }: { item: Reservation; section: { title: string } }) {
+        const l = item.listings;
+        const date = new Date(item.claimed_at ?? item.created_at);
+
+        if (section.title === 'Active passes') {
+            return (
+                <TouchableOpacity style={[styles.card, styles.activeCard]} onPress={() => openPass(item)}>
+                    <View style={{ flex: 1 }}>
+                        <Text style={styles.item}>{l?.item_name}</Text>
+                        <Text style={styles.sub}>{l?.vendors?.stall_name} · {l?.vendors?.campus_hub}</Text>
+                        <Text style={styles.deadline}>Collect before {formatDeadline(item.pickup_deadline)} ({minutesLeft(item.pickup_deadline)} min left)</Text>
+                    </View>
+                    <Text style={styles.showQr}>Show QR ›</Text>
+                </TouchableOpacity>
+            );
+        }
+
+        const status = statusLabel(item);
+        const feedback = item.reservation_feedback?.[0];
+        return (
+            <View style={styles.card}>
+                <View style={{ flex: 1 }}>
+                    <View style={styles.rowBetween}>
+                        <Text style={styles.item}>{l?.item_name ?? 'Listing removed'}</Text>
+                        <Text style={[styles.status, { color: status.color }]}>{status.text}</Text>
+                    </View>
+                    <Text style={styles.sub}>
+                        {l?.vendors?.stall_name ?? ''} · {l ? formatPrice(l.discounted_price) : ''} ·{' '}
+                        {date.toLocaleDateString()} {date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                    </Text>
+
+                    {item.status === 'claimed' ? (
+                        <Text style={styles.impact}>
+                            🌍 {item.co2_prevented_kg != null ? `${Number(item.co2_prevented_kg).toFixed(2)} kg CO₂e saved` : 'CO₂e saved'}
+                            {item.points_awarded != null ? `  ·  +${item.points_awarded} pts` : ''}
+                            {item.byoc_verified ? '  ·  🥡 BYOC' : ''}
+                        </Text>
+                    ) : null}
+
+                    {item.status === 'claimed' ? (
+                        feedback ? (
+                            <Text style={styles.rated}>
+                                {'★'.repeat(feedback.rating)}{'☆'.repeat(5 - feedback.rating)}
+                                {feedback.comment ? `  "${feedback.comment}"` : ''}
+                            </Text>
+                        ) : (
+                            <TouchableOpacity style={styles.rateBtn} onPress={() => setRateTarget(item)}>
+                                <Text style={styles.rateText}>Rate pickup</Text>
+                            </TouchableOpacity>
+                        )
+                    ) : null}
+                </View>
+            </View>
+        );
+    }
+
+    if (loading) return <ActivityIndicator style={{ marginTop: 40 }} color={COLORS.green} />;
+
+    return (
+        <View style={styles.container}>
+            <SectionList
+                sections={sections}
+                keyExtractor={(r) => r.id}
+                contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+                stickySectionHeadersEnabled={false}
+                refreshControl={
+                    <RefreshControl
+                        refreshing={refreshing}
+                        onRefresh={() => {
+                            setRefreshing(true);
+                            fetchReservations();
+                            onProfileChanged();
+                        }}
+                    />
+                }
+                ListHeaderComponent={
+                    <View style={styles.summary}>
+                        <View style={styles.stat}>
+                            <Text style={styles.statValue}>{claimedCount}</Text>
+                            <Text style={styles.statLabel}>Meals rescued</Text>
+                        </View>
+                        <View style={styles.stat}>
+                            <Text style={styles.statValue}>{Number(profile?.total_co2_saved_kg ?? 0).toFixed(1)}</Text>
+                            <Text style={styles.statLabel}>kg CO₂e saved</Text>
+                        </View>
+                        <View style={styles.stat}>
+                            <Text style={styles.statValue}>{profile?.eco_points ?? 0}</Text>
+                            <Text style={styles.statLabel}>Eco-points</Text>
+                        </View>
+                    </View>
+                }
+                renderSectionHeader={({ section }) => (
+                    <Text style={styles.sectionTitle}>
+                        {section.title} ({sections.find((s) => s.title === section.title)?.data.length ?? 0})
+                    </Text>
+                )}
+                renderSectionFooter={({ section }) =>
+                    (sections.find((s) => s.title === section.title)?.data.length ?? 0) === 0 ? (
+                        <Text style={styles.emptyText}>
+                            {section.title === 'Active passes'
+                                ? 'No active passes. Reserve something from the feed!'
+                                : 'Your claimed meals will appear here.'}
+                        </Text>
+                    ) : null
+                }
+                renderItem={renderItem}
+            />
+
+            <QrPassModal pass={pass} onClose={() => setPass(null)} />
+            <RatingModal
+                visible={!!rateTarget}
+                itemName={rateTarget?.listings?.item_name ?? ''}
+                submitting={submitting}
+                onSubmit={submitRating}
+                onClose={() => setRateTarget(null)}
+            />
+        </View>
+    );
+}
+
+const styles = StyleSheet.create({
+    container: { flex: 1, backgroundColor: COLORS.bg },
+    summary: {
+        flexDirection: 'row',
+        backgroundColor: COLORS.green,
+        borderRadius: 14,
+        paddingVertical: 16,
+        marginBottom: 8,
+    },
+    stat: { flex: 1, alignItems: 'center' },
+    statValue: { color: '#fff', fontSize: 22, fontWeight: '800' },
+    statLabel: { color: COLORS.greenLight, fontSize: 11, marginTop: 2 },
+    sectionTitle: { fontSize: 14, fontWeight: '800', color: '#334155', marginTop: 14, marginBottom: 8 },
+    card: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: COLORS.card,
+        borderRadius: 12,
+        padding: 14,
+        marginBottom: 10,
+        borderWidth: 1,
+        borderColor: COLORS.border,
+    },
+    activeCard: { borderColor: COLORS.green, borderWidth: 2 },
+    rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+    item: { fontSize: 16, fontWeight: '700', color: COLORS.text, flexShrink: 1 },
+    sub: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
+    deadline: { fontSize: 13, color: COLORS.red, fontWeight: '700', marginTop: 4 },
+    showQr: { color: COLORS.green, fontWeight: '800', fontSize: 14 },
+    status: { fontSize: 12, fontWeight: '700' },
+    impact: { fontSize: 12, color: COLORS.green, fontWeight: '600', marginTop: 6 },
+    rated: { fontSize: 13, color: '#f59e0b', marginTop: 6 },
+    rateBtn: {
+        alignSelf: 'flex-start',
+        borderWidth: 1,
+        borderColor: COLORS.green,
+        borderRadius: 8,
+        paddingVertical: 6,
+        paddingHorizontal: 12,
+        marginTop: 8,
+    },
+    rateText: { color: COLORS.green, fontWeight: '700', fontSize: 13 },
+    emptyText: { color: COLORS.muted, fontSize: 13, marginBottom: 6 },
+});
