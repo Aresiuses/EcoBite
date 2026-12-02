@@ -2,7 +2,7 @@ import React from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { COLORS } from '../constants';
 import { FeedListing } from '../types';
-import { formatDeadline, formatPrice, minutesLeft } from '../utils';
+import { formatDeadline, formatPrice, minutesLeft, openDirections } from '../utils';
 
 interface Props {
     listing: FeedListing;
@@ -60,19 +60,27 @@ export default function ListingCard({ listing, conflicts, reserving, onReserve }
                 </View>
             ) : null}
 
-            <TouchableOpacity
-                style={[styles.reserveBtn, conflicts.length > 0 && styles.reserveBtnWarn]}
-                onPress={onReserve}
-                disabled={reserving || listing.remaining_portions <= 0}
-            >
-                {reserving ? (
-                    <ActivityIndicator color="#fff" />
-                ) : (
-                    <Text style={styles.reserveText}>
-                        {listing.remaining_portions <= 0 ? 'Sold out' : isFree ? 'Claim 1 portion' : 'Reserve 1 portion'}
-                    </Text>
-                )}
-            </TouchableOpacity>
+            <View style={styles.actionRow}>
+                <TouchableOpacity
+                    style={styles.directionsBtn}
+                    onPress={() => openDirections(listing.vendors?.campus_hub)}
+                >
+                    <Text style={styles.directionsText}>📍 Directions</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                    style={[styles.reserveBtn, conflicts.length > 0 && styles.reserveBtnWarn]}
+                    onPress={onReserve}
+                    disabled={reserving || listing.remaining_portions <= 0}
+                >
+                    {reserving ? (
+                        <ActivityIndicator color="#fff" />
+                    ) : (
+                        <Text style={styles.reserveText}>
+                            {listing.remaining_portions <= 0 ? 'Sold out' : isFree ? 'Claim 1 portion' : 'Reserve 1 portion'}
+                        </Text>
+                    )}
+                </TouchableOpacity>
+            </View>
         </View>
     );
 }
@@ -111,7 +119,18 @@ const styles = StyleSheet.create({
     allergenTag: { backgroundColor: COLORS.amberLight, color: COLORS.amber },
     warning: { backgroundColor: COLORS.redLight, borderRadius: 8, padding: 8, marginTop: 8 },
     warningText: { color: COLORS.red, fontSize: 12, fontWeight: '600' },
-    reserveBtn: { backgroundColor: COLORS.green, borderRadius: 8, padding: 12, alignItems: 'center', marginTop: 12 },
+    actionRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
+    directionsBtn: {
+        borderWidth: 1,
+        borderColor: COLORS.green,
+        borderRadius: 8,
+        paddingVertical: 12,
+        paddingHorizontal: 12,
+        alignItems: 'center',
+        justifyContent: 'center',
+    },
+    directionsText: { color: COLORS.green, fontWeight: '700', fontSize: 14 },
+    reserveBtn: { flex: 1, backgroundColor: COLORS.green, borderRadius: 8, padding: 12, alignItems: 'center' },
     reserveBtnWarn: { backgroundColor: COLORS.amber },
     reserveText: { color: '#fff', fontWeight: '700', fontSize: 15 },
 });

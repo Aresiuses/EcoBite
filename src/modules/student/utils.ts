@@ -1,4 +1,21 @@
+import { Alert, Linking } from 'react-native';
 import { FeedListing, StudentProfile } from './types';
+
+/**
+ * Open Google Maps (app if installed, otherwise browser) with directions to a campus hub.
+ * Event / faculty venues have no fixed spot, so they fall back to USM main campus.
+ */
+export async function openDirections(campusHub: string | null | undefined): Promise<void> {
+    const place = campusHub && !campusHub.startsWith('Event')
+        ? `${campusHub}, Universiti Sains Malaysia, Penang`
+        : 'Universiti Sains Malaysia, Penang';
+    const url = `https://www.google.com/maps/dir/?api=1&destination=${encodeURIComponent(place)}&travelmode=walking`;
+    try {
+        await Linking.openURL(url);
+    } catch {
+        Alert.alert('Could not open Maps', `Search for "${place}" in Google Maps.`);
+    }
+}
 
 /** Minutes left until the listing's pickup deadline (negative = already expired). */
 export function minutesLeft(expiresAt: string): number {

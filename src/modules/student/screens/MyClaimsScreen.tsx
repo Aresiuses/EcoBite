@@ -11,7 +11,7 @@ import QrPassModal, { QrPass } from '../components/QrPassModal';
 import RatingModal from '../components/RatingModal';
 import { COLORS } from '../constants';
 import { Reservation, StudentProfile } from '../types';
-import { formatDeadline, formatPrice, minutesLeft } from '../utils';
+import { formatDeadline, formatPrice, minutesLeft, openDirections } from '../utils';
 
 const RESERVATION_SELECT =
     '*, listings(*, vendors(stall_name, campus_hub, halal_certified)), reservation_feedback(rating, comment)';
@@ -167,6 +167,9 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
                         <TouchableOpacity onPress={() => openPass(item)} hitSlop={8}>
                             <Text style={styles.showQr}>Show QR ›</Text>
                         </TouchableOpacity>
+                        <TouchableOpacity onPress={() => openDirections(l?.vendors?.campus_hub)} hitSlop={8}>
+                            <Text style={styles.directions}>📍 Directions</Text>
+                        </TouchableOpacity>
                         <TouchableOpacity
                             style={styles.cancelBtn}
                             onPress={() => confirmCancel(item)}
@@ -315,6 +318,7 @@ const styles = StyleSheet.create({
     sub: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
     deadline: { fontSize: 13, color: COLORS.red, fontWeight: '700', marginTop: 4 },
     showQr: { color: COLORS.green, fontWeight: '800', fontSize: 14 },
+    directions: { color: COLORS.green, fontWeight: '700', fontSize: 12 },
     activeActions: { alignItems: 'flex-end', marginLeft: 10, gap: 10 },
     cancelBtn: {
         borderWidth: 1,
