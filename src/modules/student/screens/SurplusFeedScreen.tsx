@@ -1,10 +1,11 @@
 // UC-S04: Browse & filter live surplus listings (Supabase Realtime).
 // UC-S03: In-app alert when a new drop matching the student's preferences goes live.
 // UC-S05: Atomic reservation via reserve_surplus_food RPC -> QR pass.
+// Search: find food by dish name, stall, hub or food type.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     View, Text, FlatList, ScrollView, StyleSheet, RefreshControl,
-    ActivityIndicator, Alert, TouchableOpacity, Switch,
+    ActivityIndicator, Alert, TouchableOpacity, Switch, TextInput,
 } from 'react-native';
 import { supabase } from '../../../lib/supabase';
 import Chip from '../components/Chip';
@@ -34,7 +35,8 @@ export default function SurplusFeedScreen({ profile, onReserved }: Props) {
     const [alertListing, setAlertListing] = useState<FeedListing | null>(null);
     const [, setTick] = useState(0); // re-render every 30s so countdowns + auto-expiry stay fresh
 
-    // Filters
+    // Search + filters
+    const [search, setSearch] = useState('');
     const [price, setPrice] = useState<PriceFilter>('all');
     const [hub, setHub] = useState<string | null>(null);
     const [category, setCategory] = useState<string | null>(null);
@@ -103,7 +105,14 @@ export default function SurplusFeedScreen({ profile, onReserved }: Props) {
     }, [alertListing]);
 
     const visible = useMemo(() => {
+        const q = search.trim().toLowerCase();
         return listings.filter((l) => {
+            if (q) {
+                const haystack = [
+                    l.item_name, l.vendors?.stall_name, l.vendors?.campus_hub, l.food_category,
+                ].filter(Boolean).join(' ').toLowerCase();
+                if (!haystack.includes(q)) return false;
+            }
             if (minutesLeft(l.expires_at) < 0) return false; // client-side auto-expiry
             if (l.remaining_portions <= 0) return false;
             if (price === 'free' && l.discounted_price > 0) return false;
@@ -114,7 +123,7 @@ export default function SurplusFeedScreen({ profile, onReserved }: Props) {
             if (myDietOnly && !meetsDiet(l, profile)) return false;
             return true;
         });
-    }, [listings, price, hub, category, pickup, myDietOnly, profile]);
+    }, [listings, search, price, hub, category, pickup, myDietOnly, profile]);
 
     function confirmReserve(listing: FeedListing) {
         const conflicts = allergenConflicts(listing, profile);
@@ -210,6 +219,24 @@ export default function SurplusFeedScreen({ profile, onReserved }: Props) {
                 </TouchableOpacity>
             ) : null}
 
+            <View style={styles.searchBox}>
+                <Text style={styles.searchIcon}>🔍</Text>
+                <TextInput
+                    style={styles.searchInput}
+                    placeholder="Search food, stall or cafeteria…"
+                    placeholderTextColor={COLORS.muted}
+                    value={search}
+                    onChangeText={setSearch}
+                    autoCorrect={false}
+                    returnKeyType="search"
+                />
+                {search ? (
+                    <TouchableOpacity onPress={() => setSearch('')} hitSlop={10}>
+                        <Text style={styles.searchClear}>✕</Text>
+                    </TouchableOpacity>
+                ) : null}
+            </View>
+
             <View style={styles.filterHeader}>
                 <View style={styles.priceRow}>
                     {PRICE_FILTERS.map((p) => (
@@ -285,9 +312,13 @@ export default function SurplusFeedScreen({ profile, onReserved }: Props) {
                     ListEmptyComponent={
                         <View style={styles.empty}>
                             <Text style={styles.emptyEmoji}>🍃</Text>
-                            <Text style={styles.emptyTitle}>No surplus right now</Text>
+                            <Text style={styles.emptyTitle}>
+                                {search ? `No results for "${search}"` : 'No surplus right now'}
+                            </Text>
                             <Text style={styles.emptyText}>
-                                New drops appear here instantly. Try clearing filters or check back near closing time.
+                                {search
+                                    ? 'Try a different word, or clear the search to see everything.'
+                                    : 'New drops appear here instantly. Try clearing filters or check back near closing time.'}
                             </Text>
                         </View>
                     }
@@ -312,6 +343,20 @@ const styles = StyleSheet.create({
     alert: { backgroundColor: COLORS.green, margin: 12, marginBottom: 0, borderRadius: 10, padding: 12 },
     alertTitle: { color: '#fff', fontWeight: '800', fontSize: 14 },
     alertBody: { color: '#fff', fontSize: 13, marginTop: 2 },
+    searchBox: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        backgroundColor: COLORS.card,
+        borderWidth: 1,
+        borderColor: COLORS.border,
+        borderRadius: 12,
+        marginHorizontal: 16,
+        marginTop: 12,
+        paddingHorizontal: 12,
+    },
+    searchIcon: { fontSize: 14, marginRight: 6 },
+    searchInput: { flex: 1, paddingVertical: 10, fontSize: 15, color: COLORS.text },
+    searchClear: { fontSize: 15, color: COLORS.muted, fontWeight: '700', paddingLeft: 8 },
     filterHeader: {
         flexDirection: 'row',
         alignItems: 'center',

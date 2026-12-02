@@ -1,6 +1,7 @@
 // UC-S05/S06: Active QR passes (re-open any time).
 // UC-S07: Per-claim CO2e + points summary (full dashboard lives in the Sustainability module).
 // UC-S09: Claim history + rate the pickup experience.
+// Cancel: give up an uncollected pass so the portion goes back to the feed.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     View, Text, SectionList, StyleSheet, TouchableOpacity, RefreshControl, ActivityIndicator, Alert,
@@ -38,6 +39,7 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
     const [pass, setPass] = useState<QrPass | null>(null);
     const [rateTarget, setRateTarget] = useState<Reservation | null>(null);
     const [submitting, setSubmitting] = useState(false);
+    const [cancellingId, setCancellingId] = useState<string | null>(null);
     const [, setTick] = useState(0); // re-render every 30s so the 15-min pickup countdown stays fresh
 
     useEffect(() => {
@@ -115,6 +117,29 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
         Alert.alert('Thanks!', 'Your feedback helps vendors and other students.');
     }
 
+    function confirmCancel(r: Reservation) {
+        Alert.alert(
+            'Cancel this reservation?',
+            `${r.listings?.item_name ?? 'This meal'} will go back to the feed for other students.`,
+            [
+                { text: 'Keep it', style: 'cancel' },
+                { text: 'Cancel reservation', style: 'destructive', onPress: () => cancelReservation(r) },
+            ]
+        );
+    }
+
+    async function cancelReservation(r: Reservation) {
+        setCancellingId(r.id);
+        const { error } = await supabase.rpc('cancel_reservation', { p_reservation_id: r.id });
+        setCancellingId(null);
+        if (error) {
+            Alert.alert('Could not cancel', error.message);
+            return;
+        }
+        fetchReservations();
+        Alert.alert('Cancelled', 'Your portion has been released for other students.');
+    }
+
     function openPass(r: Reservation) {
         if (!r.listings) return;
         setPass({
@@ -132,14 +157,29 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
 
         if (section.title === 'Active passes') {
             return (
-                <TouchableOpacity style={[styles.card, styles.activeCard]} onPress={() => openPass(item)}>
-                    <View style={{ flex: 1 }}>
+                <View style={[styles.card, styles.activeCard]}>
+                    <TouchableOpacity style={{ flex: 1 }} onPress={() => openPass(item)}>
                         <Text style={styles.item}>{l?.item_name}</Text>
                         <Text style={styles.sub}>{l?.vendors?.stall_name} · {l?.vendors?.campus_hub}</Text>
                         <Text style={styles.deadline}>Collect before {formatDeadline(item.pickup_deadline)} ({minutesLeft(item.pickup_deadline)} min left)</Text>
+                    </TouchableOpacity>
+                    <View style={styles.activeActions}>
+                        <TouchableOpacity onPress={() => openPass(item)} hitSlop={8}>
+                            <Text style={styles.showQr}>Show QR ›</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            style={styles.cancelBtn}
+                            onPress={() => confirmCancel(item)}
+                            disabled={cancellingId === item.id}
+                        >
+                            {cancellingId === item.id ? (
+                                <ActivityIndicator size="small" color={COLORS.red} />
+                            ) : (
+                                <Text style={styles.cancelText}>Cancel</Text>
+                            )}
+                        </TouchableOpacity>
                     </View>
-                    <Text style={styles.showQr}>Show QR ›</Text>
-                </TouchableOpacity>
+                </View>
             );
         }
 
@@ -275,6 +315,17 @@ const styles = StyleSheet.create({
     sub: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
     deadline: { fontSize: 13, color: COLORS.red, fontWeight: '700', marginTop: 4 },
     showQr: { color: COLORS.green, fontWeight: '800', fontSize: 14 },
+    activeActions: { alignItems: 'flex-end', marginLeft: 10, gap: 10 },
+    cancelBtn: {
+        borderWidth: 1,
+        borderColor: COLORS.red,
+        borderRadius: 8,
+        paddingVertical: 5,
+        paddingHorizontal: 10,
+        minWidth: 64,
+        alignItems: 'center',
+    },
+    cancelText: { color: COLORS.red, fontWeight: '700', fontSize: 12 },
     status: { fontSize: 12, fontWeight: '700' },
     impact: { fontSize: 12, color: COLORS.green, fontWeight: '600', marginTop: 6 },
     rated: { fontSize: 13, color: '#f59e0b', marginTop: 6 },
