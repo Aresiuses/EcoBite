@@ -44,6 +44,7 @@ your feature branch before coding:
 ```bash
 git checkout -b feature/your-module-name
 ```
+---
 
 ## 📁 Project Folder Structure
 Work strictly inside your assigned folder under `src/modules/` to prevent merge conflict
@@ -63,6 +64,18 @@ EcoBite/
 │       └── food-safety/                 # Module 4: Food Safety & QA Module
 └── App.tsx
 ```
+---
+
+## 🎨 Shared UI & Navigation Guidelines (`App.tsx`)
+
+`App.tsx` now includes a polished top header bar and an elevated, divided bottom navigation bar using `@expo/vector-icons` (`Ionicons`). When integrating your Student, Sustainability, or Food Safety screens:
+
+1. **Icons (`@expo/vector-icons`):** Use `Ionicons` directly (already bundled with Expo—no extra `npm install` needed).
+2. **Safe Area & Android Insets:** `App.tsx` automatically handles Android status bar padding (`StatusBar.currentHeight`) and lifts the bottom navigation bar (`paddingBottom: 18`) above gesture navigation bars. Do **not** add duplicate outer `SafeAreaView` top padding inside your module screens.
+3. **Bottom Tab Labels:** Keep bottom tab labels to **1 short word** (e.g., `Feed`, `Pass`, `Impact`, `Profile`) with `numberOfLines={1}` so icons and pill highlights stay aligned without wrapping on smaller phone screens.
+4. **Role-Based Routing (Next Integration Step):** `App.tsx` currently displays the 5 Vendor tabs (`Drop`, `Stock`, `Scan QR`, `Stats`, `Stall`). Once Module 1 & Module 3 screens are pushed, we will fetch `profiles.role` on login in `App.tsx` to render Student tabs for `role === 'student'` and Vendor tabs for `role === 'vendor'`.
+
+---
 
 ## 📊 Development Progress & Task Breakdown
 ### ✅ Completed Foundation (On `main`)
@@ -71,12 +84,13 @@ EcoBite/
 * [x] Row-Level Security (RLS) policies & automatic `handle_new_user` profile trigger configured
 * [x] Atomic SQL RPC functions deployed (`reserve_surplus_food` & `verify_qr_claim`)
 * [x] Shared Login & Sign-Up screen (`AuthScreen.tsx`) with `@student.usm.my` validation and Desasiswa selection
+* [x] Polished `App.tsx` navigation shell with branded header, pill-highlighted bottom tabs, dividers, and Android safe-area spacing
 
 ---
 
 ### 📋 Module Deliverables
 
-#### Module 1: Student / Client Module (`src/modules/student/`)
+#### Module 1: Student / Client Module (`src/modules/student/`) — *Arunpillai*
 * [ ] **Profile & Dietary Preferences (`UC-S02`):** Allow students to configure Halal, Vegetarian, Allergies, and preferred campus hubs.
 * [ ] **Surplus Feed & Filters (`UC-S04`):** Fetch `active` listings from `listings` table (with Supabase Realtime updates) and filter by price (free/discounted), dietary tags, and hub.
 * [ ] **Atomic Reservation & QR Pass (`UC-S05`):** Call `supabase.rpc('reserve_surplus_food', ...)` and render the returned `qr_token` using `react-native-qrcode-svg`.
@@ -85,17 +99,17 @@ EcoBite/
 #### Module 2: Vendor Module (`src/modules/vendor/`) — *Muhammad Adel Rahman*
 * [x] **Stall Profile & Menu Presets (`UC-V01`):** Stall onboarding, campus hub selection, operating hours dropdowns, Halal toggle, and quick menu presets.
 * [x] **Quick Drop Surplus Listing (`UC-V02`):** 1-tap preset auto-fill, portion stepper, free/discounted pricing, expiry window, allergen tagging, and mandatory safety checklist gate.
-* [ ] **Active Inventory Management (`UC-V03`):** Real-time dashboard to adjust remaining walk-in stock or close listings early.
-* [ ] **Camera QR Claim Verification (`UC-V04`):** Scan student QR codes via `expo-camera`, confirm BYOC (Bring Your Own Container), and call `supabase.rpc('verify_qr_claim', ...)`.
-* [ ] **Overproduction & Waste Analytics (`UC-V05`):** Weekly unsold portion charts and batch-reduction recommendations.
+* [x] **Active Inventory Management (`UC-V03`):** Real-time dashboard to adjust remaining walk-in stock or close listings early.
+* [x] **Camera QR Claim Verification (`UC-V04`):** Scan student QR codes via `expo-camera`, confirm BYOC (Bring Your Own Container), and call `supabase.rpc('verify_qr_claim', ...)`.
+* [x] **Overproduction & Waste Analytics (`UC-V05`):** Weekly unsold portion charts and batch-reduction recommendations.
 
-#### Module 3: Sustainability Module (`src/modules/sustainability/`)
+#### Module 3: Sustainability Module (`src/modules/sustainability/`) — *Herris Raj*
 * [ ] **Personal Impact Dashboard (`UC-SU02`):** Display student's `total_co2_saved_kg`, `eco_points`, meals rescued, and real-world $\text{CO}_2\text{e}$ equivalents.
 * [ ] **Points Ledger & Redemption Store (`UC-SU03` – `UC-SU06`):** Allow students to browse and redeem points for cafeteria vouchers or reusable containers.
 * [ ] **Desasiswa Impact Leaderboard (`UC-SU07`):** Aggregate `total_co2_saved_kg` grouped by `desasiswa` (normalized per resident; no individual student rankings).
 * [ ] **Vendor Reward Offers (`UC-SU08`):** Interface for vendors/admins to manage reward items and stock.
 
-#### Module 4: Food Safety & Quality Assurance Module (`src/modules/food-safety/`)
+#### Module 4: Food Safety & Quality Assurance Module (`src/modules/food-safety/`) — *Matteus Betha*
 * [x] **Mandatory Safe-Handling Checklist (`UC-FS02`):** Pre-publish safety modal gate integrated into Vendor Quick Drop.
 * [ ] **Time-to-Discard Auto-Expiry (`UC-FS01`):** Automatically filter out or mark listings `expired` once `expires_at` passes.
 * [ ] **Allergen Cross-Referencing (`UC-FS03`):** Compare `listings.allergens` against `profiles.allergies` and warn/block unsafe reservations.
@@ -103,6 +117,11 @@ EcoBite/
 
 ---
 
+### New Updates
+* using **Lucide React Native** (`lucide-react-native`), comes with Expo Template and called via `@expo/vector-icons` (if the library is not available install it with `npm install`)
+
+
+---
 ## 🗄️ Shared Database RPCs (Already Live in Supabase)
 
 Teammates do **not** need to write manual multi-table updates for reservations or QR claims—call these atomic functions directly:
