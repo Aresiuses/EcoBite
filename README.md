@@ -73,7 +73,7 @@ EcoBite/
 1. **Icons (`@expo/vector-icons`):** Use `Ionicons` directly (already bundled with Expo—no extra `npm install` needed).
 2. **Safe Area & Android Insets:** `App.tsx` automatically handles Android status bar padding (`StatusBar.currentHeight`) and lifts the bottom navigation bar (`paddingBottom: 18`) above gesture navigation bars. Do **not** add duplicate outer `SafeAreaView` top padding inside your module screens.
 3. **Bottom Tab Labels:** Keep bottom tab labels to **1 short word** (e.g., `Feed`, `Pass`, `Impact`, `Profile`) with `numberOfLines={1}` so icons and pill highlights stay aligned without wrapping on smaller phone screens.
-4. **Role-Based Routing (Next Integration Step):** `App.tsx` currently displays the 5 Vendor tabs (`Drop`, `Stock`, `Scan QR`, `Stats`, `Stall`). Once Module 1 & Module 3 screens are pushed, we will fetch `profiles.role` on login in `App.tsx` to render Student tabs for `role === 'student'` and Vendor tabs for `role === 'vendor'`.
+4. **Role-Based Routing (Done):** `App.tsx` fetches `profiles.role` on login. `role === 'student'` gets the Student tabs (`Feed`, `Pass`, `Profile`); `vendor`/`admin` get the 5 Vendor tabs (`Drop`, `Stock`, `Scan QR`, `Stats`, `Stall`). Both use the same shared `BottomTabBar`, so Module 3 tabs can be added to `STUDENT_TABS` in `App.tsx`.
 
 ---
 
@@ -85,16 +85,17 @@ EcoBite/
 * [x] Atomic SQL RPC functions deployed (`reserve_surplus_food` & `verify_qr_claim`)
 * [x] Shared Login & Sign-Up screen (`AuthScreen.tsx`) with `@student.usm.my` validation and Desasiswa selection
 * [x] Polished `App.tsx` navigation shell with branded header, pill-highlighted bottom tabs, dividers, and Android safe-area spacing
+* [x] Role-based routing in `App.tsx` (Student vs Vendor tabs from `profiles.role`)
 
 ---
 
 ### 📋 Module Deliverables
 
 #### Module 1: Student / Client Module (`src/modules/student/`) — *Arunpillai*
-* [ ] **Profile & Dietary Preferences (`UC-S02`):** Allow students to configure Halal, Vegetarian, Allergies, and preferred campus hubs.
-* [ ] **Surplus Feed & Filters (`UC-S04`):** Fetch `active` listings from `listings` table (with Supabase Realtime updates) and filter by price (free/discounted), dietary tags, and hub.
-* [ ] **Atomic Reservation & QR Pass (`UC-S05`):** Call `supabase.rpc('reserve_surplus_food', ...)` and render the returned `qr_token` using `react-native-qrcode-svg`.
-* [ ] **Claim History & Feedback (`UC-S09`):** Display past `claimed` reservations and allow rating the pickup experience.
+* [x] **Profile & Dietary Preferences (`UC-S02`):** Allow students to configure Halal, Vegetarian, Allergies, and preferred campus hubs.
+* [x] **Surplus Feed & Filters (`UC-S04`):** Fetch `active` listings from `listings` table (with Supabase Realtime updates) and filter by price (free/discounted), dietary tags, and hub.
+* [x] **Atomic Reservation & QR Pass (`UC-S05`):** Call `supabase.rpc('reserve_surplus_food', ...)` and render the returned `qr_token` using `react-native-qrcode-svg`.
+* [x] **Claim History & Feedback (`UC-S09`):** Display past `claimed` reservations and allow rating the pickup experience.
 
 #### Module 2: Vendor Module (`src/modules/vendor/`) — *Muhammad Adel Rahman*
 * [x] **Stall Profile & Menu Presets (`UC-V01`):** Stall onboarding, campus hub selection, operating hours dropdowns, Halal toggle, and quick menu presets.
