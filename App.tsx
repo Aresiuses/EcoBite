@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
     SafeAreaView, View, Text, TouchableOpacity,
-    StyleSheet, Platform, StatusBar
+    StyleSheet, Platform, StatusBar, ActivityIndicator
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Session } from '@supabase/supabase-js';
@@ -12,17 +12,19 @@ import QuickDropScreen from './src/modules/vendor/screens/QuickDropScreen';
 import ActiveListingsScreen from './src/modules/vendor/screens/ActiveListingScreen';
 import QrScannerScreen from './src/modules/vendor/screens/QrScannerScreen';
 import WasteAnalyticsScreen from './src/modules/vendor/screens/WasteAnalyticsScreen';
+import StudentNavigator, { StudentTab } from './src/modules/student/StudentNavigator';
 
+type Role = 'student' | 'vendor' | 'admin';
 type VendorTab = 'quick-drop' | 'inventory' | 'scan' | 'analytics' | 'profile';
 
-interface TabConfig {
-    key: VendorTab;
+interface TabConfig<K extends string> {
+    key: K;
     label: string;
     activeIcon: keyof typeof Ionicons.glyphMap;
     inactiveIcon: keyof typeof Ionicons.glyphMap;
 }
 
-const VENDOR_TABS: TabConfig[] = [
+const VENDOR_TABS: TabConfig<VendorTab>[] = [
     { key: 'quick-drop', label: 'Drop', activeIcon: 'add-circle', inactiveIcon: 'add-circle-outline' },
     { key: 'inventory', label: 'Stock', activeIcon: 'layers', inactiveIcon: 'layers-outline' },
     { key: 'scan', label: 'Scan QR', activeIcon: 'qr-code', inactiveIcon: 'qr-code-outline' },
@@ -30,15 +32,86 @@ const VENDOR_TABS: TabConfig[] = [
     { key: 'profile', label: 'Stall', activeIcon: 'storefront', inactiveIcon: 'storefront-outline' },
 ];
 
+const STUDENT_TABS: TabConfig<StudentTab>[] = [
+    { key: 'feed', label: 'Feed', activeIcon: 'fast-food', inactiveIcon: 'fast-food-outline' },
+    { key: 'passes', label: 'Pass', activeIcon: 'ticket', inactiveIcon: 'ticket-outline' },
+    { key: 'profile', label: 'Profile', activeIcon: 'person-circle', inactiveIcon: 'person-circle-outline' },
+];
+
+// Shared elevated, divided bottom tab bar used by every role.
+function BottomTabBar<K extends string>({
+    tabs, activeTab, onChange,
+}: { tabs: TabConfig<K>[]; activeTab: K; onChange: (key: K) => void }) {
+    return (
+        <View style={styles.bottomNavWrapper}>
+            <View style={styles.bottomNav}>
+                {tabs.map((tab, index) => {
+                    const isActive = activeTab === tab.key;
+                    const showDivider = index < tabs.length - 1;
+
+                    return (
+                        <React.Fragment key={tab.key}>
+                            <TouchableOpacity
+                                style={styles.navItem}
+                                activeOpacity={0.75}
+                                onPress={() => onChange(tab.key)}
+                            >
+                                <View style={[styles.navPill, isActive && styles.navPillActive]}>
+                                    <Ionicons
+                                        name={isActive ? tab.activeIcon : tab.inactiveIcon}
+                                        size={20}
+                                        color={isActive ? '#16a34a' : '#64748b'}
+                                    />
+                                    <Text
+                                        numberOfLines={1}
+                                        style={[styles.navText, isActive && styles.navTextActive]}
+                                    >
+                                        {tab.label}
+                                    </Text>
+                                </View>
+                            </TouchableOpacity>
+
+                            {showDivider && <View style={styles.tabDivider} />}
+                        </React.Fragment>
+                    );
+                })}
+            </View>
+        </View>
+    );
+}
+
 export default function App() {
     const [session, setSession] = useState<Session | null>(null);
-    const [activeTab, setActiveTab] = useState<VendorTab>('quick-drop');
+    const [role, setRole] = useState<Role | null>(null);
+    const [roleLoading, setRoleLoading] = useState(false);
+    const [vendorTab, setVendorTab] = useState<VendorTab>('quick-drop');
+    const [studentTab, setStudentTab] = useState<StudentTab>('feed');
 
     useEffect(() => {
         supabase.auth.getSession().then(({ data: { session } }) => setSession(session));
         const { data: { subscription } } = supabase.auth.onAuthStateChange((_event, session) => setSession(session));
         return () => subscription.unsubscribe();
     }, []);
+
+    // Role-based routing: fetch profiles.role on login so students and vendors see different tabs.
+    useEffect(() => {
+        if (!session) {
+            setRole(null);
+            setVendorTab('quick-drop');
+            setStudentTab('feed');
+            return;
+        }
+        setRoleLoading(true);
+        supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', session.user.id)
+            .single()
+            .then(({ data }) => {
+                setRole((data?.role as Role) ?? 'student');
+                setRoleLoading(false);
+            });
+    }, [session]);
 
     if (!session) {
         return (
@@ -48,6 +121,16 @@ export default function App() {
         );
     }
 
+    if (roleLoading || !role) {
+        return (
+            <SafeAreaView style={[styles.safeArea, { justifyContent: 'center' }]}>
+                <ActivityIndicator color="#16a34a" />
+            </SafeAreaView>
+        );
+    }
+
+    const isStudent = role === 'student';
+
     return (
         <SafeAreaView style={styles.safeArea}>
             {/* Polished Top Header Bar */}
@@ -56,8 +139,10 @@ export default function App() {
                     <View style={styles.brandBadge}>
                         <Ionicons name="leaf" size={14} color="#fff" />
                     </View>
-                    <View>
-                        <Text style={styles.brandTitle}>EcoBite Vendor</Text>
+                    <View style={{ flex: 1 }}>
+                        <Text style={styles.brandTitle}>
+                            {isStudent ? 'EcoBite' : role === 'admin' ? 'EcoBite Admin' : 'EcoBite Vendor'}
+                        </Text>
                         <Text style={styles.userEmail} numberOfLines={1}>
                             {session.user.email}
                         </Text>
@@ -72,48 +157,25 @@ export default function App() {
 
             {/* Main Screen Content */}
             <View style={{ flex: 1 }}>
-                {activeTab === 'quick-drop' && <QuickDropScreen />}
-                {activeTab === 'inventory' && <ActiveListingsScreen />}
-                {activeTab === 'scan' && <QrScannerScreen />}
-                {activeTab === 'analytics' && <WasteAnalyticsScreen />}
-                {activeTab === 'profile' && <VendorProfileScreen />}
+                {isStudent ? (
+                    <StudentNavigator tab={studentTab} />
+                ) : (
+                    <>
+                        {vendorTab === 'quick-drop' && <QuickDropScreen />}
+                        {vendorTab === 'inventory' && <ActiveListingsScreen />}
+                        {vendorTab === 'scan' && <QrScannerScreen />}
+                        {vendorTab === 'analytics' && <WasteAnalyticsScreen />}
+                        {vendorTab === 'profile' && <VendorProfileScreen />}
+                    </>
+                )}
             </View>
 
             {/* Elevated, Divided Bottom Tab Bar */}
-            <View style={styles.bottomNavWrapper}>
-                <View style={styles.bottomNav}>
-                    {VENDOR_TABS.map((tab, index) => {
-                        const isActive = activeTab === tab.key;
-                        const showDivider = index < VENDOR_TABS.length - 1;
-
-                        return (
-                            <React.Fragment key={tab.key}>
-                                <TouchableOpacity
-                                    style={styles.navItem}
-                                    activeOpacity={0.75}
-                                    onPress={() => setActiveTab(tab.key)}
-                                >
-                                    <View style={[styles.navPill, isActive && styles.navPillActive]}>
-                                        <Ionicons
-                                            name={isActive ? tab.activeIcon : tab.inactiveIcon}
-                                            size={20}
-                                            color={isActive ? '#16a34a' : '#64748b'}
-                                        />
-                                        <Text
-                                            numberOfLines={1}
-                                            style={[styles.navText, isActive && styles.navTextActive]}
-                                        >
-                                            {tab.label}
-                                        </Text>
-                                    </View>
-                                </TouchableOpacity>
-
-                                {showDivider && <View style={styles.tabDivider} />}
-                            </React.Fragment>
-                        );
-                    })}
-                </View>
-            </View>
+            {isStudent ? (
+                <BottomTabBar tabs={STUDENT_TABS} activeTab={studentTab} onChange={setStudentTab} />
+            ) : (
+                <BottomTabBar tabs={VENDOR_TABS} activeTab={vendorTab} onChange={setVendorTab} />
+            )}
         </SafeAreaView>
     );
 }
@@ -144,6 +206,7 @@ const styles = StyleSheet.create({
         alignItems: 'center',
         gap: 10,
         flex: 1,
+        marginRight: 10,
     },
     brandBadge: {
         width: 30,
@@ -161,7 +224,6 @@ const styles = StyleSheet.create({
     userEmail: {
         fontSize: 12,
         color: '#64748b',
-        maxWidth: 200,
     },
     logoutBtn: {
         flexDirection: 'row',
