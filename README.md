@@ -22,10 +22,10 @@ EcoBite connects USM cafeteria vendors and event organizers with verified `@stud
 
 ### 1. Clone & Install Dependencies
 ```bash
-git clone [https://github.com/](https://github.com/)<YOUR_USERNAME>/EcoBite-USM.git
-cd EcoBite-USM
-npm install
-```
+   git clone [https://github.com/Aresiuses/EcoBite.git](https://github.com/Aresiuses/EcoBite.git)
+   cd EcoBite
+   npm install
+   ```
 
 ### 2. Configure environment variables:
 Create a `.env` file in the root folder (copy `.env.example`) and paste the shared project keys
