@@ -35,6 +35,7 @@ const VENDOR_TABS: TabConfig<VendorTab>[] = [
 const STUDENT_TABS: TabConfig<StudentTab>[] = [
     { key: 'feed', label: 'Feed', activeIcon: 'fast-food', inactiveIcon: 'fast-food-outline' },
     { key: 'passes', label: 'Pass', activeIcon: 'ticket', inactiveIcon: 'ticket-outline' },
+    { key: 'impact', label: 'Impact', activeIcon: 'leaf', inactiveIcon: 'leaf-outline' },
     { key: 'profile', label: 'Profile', activeIcon: 'person-circle', inactiveIcon: 'person-circle-outline' },
 ];
 
