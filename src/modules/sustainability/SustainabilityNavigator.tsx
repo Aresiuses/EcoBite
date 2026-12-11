@@ -1,7 +1,7 @@
 // Entry point for the Sustainability module (Module 3).
 // StudentNavigator renders this for the "Impact" bottom tab. A segmented bar at the top
 // switches between the four screens: Impact · Store · History · Ranks.
-import React, { useCallback, useState } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import PersonalImpactDashboard from './screens/PersonalImpactDashboard';
@@ -34,6 +34,13 @@ export default function SustainabilityNavigator({ studentId, ecoPoints, desasisw
         setRefreshKey((k) => k + 1);
     }, [onProfileChanged]);
 
+    // Re-load the profile (eco_points) every time the Impact tab opens or the student switches screens,
+    // so the balance is never stale (e.g. after points were awarded by a vendor scan or by an admin).
+    useEffect(() => {
+        onProfileChanged();
+        // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [view]);
+
     if (!studentId) {
         return (
             <View style={styles.center}>
@@ -65,7 +72,7 @@ export default function SustainabilityNavigator({ studentId, ecoPoints, desasisw
 
             <View style={{ flex: 1 }}>
                 {view === 'impact' && <PersonalImpactDashboard refreshKey={refreshKey} onNavigate={setView} />}
-                {view === 'store' && <RewardStore balance={ecoPoints} onRedeemed={onRedeemed} />}
+                {view === 'store' && <RewardStore balance={ecoPoints} onRedeemed={onRedeemed} onRefreshBalance={onProfileChanged} />}
                 {view === 'history' && (
                     <RedemptionHistory studentId={studentId} balance={ecoPoints} refreshKey={refreshKey} />
                 )}

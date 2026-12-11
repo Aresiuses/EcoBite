@@ -13,9 +13,10 @@ import { RedeemResult, Reward } from '../types';
 interface Props {
     balance: number;
     onRedeemed: () => void; // reload profile + dashboard after spending points
+    onRefreshBalance: () => void; // reload profile so the balance is up to date
 }
 
-export default function RewardStore({ balance, onRedeemed }: Props) {
+export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: Props) {
     const [rewards, setRewards] = useState<Reward[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -100,6 +101,7 @@ export default function RewardStore({ balance, onRedeemed }: Props) {
                         refreshing={refreshing}
                         onRefresh={() => {
                             setRefreshing(true);
+                            onRefreshBalance();
                             load();
                         }}
                         colors={[COLORS.green]}
