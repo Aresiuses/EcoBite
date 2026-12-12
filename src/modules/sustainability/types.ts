@@ -15,14 +15,15 @@ export interface SustainabilitySummary {
     points_spent: number;
 }
 
-/** One row of the `reward_store` table. */
+/** One row of the `reward_store` table (id is a bigint in the team's database). */
 export interface Reward {
-    id: string;
-    title: string;
+    id: number;
+    title: string | null;
+    reward_name: string | null; // older name column, kept in sync with `title` by a trigger
     description: string | null;
     category: string | null;
     points_cost: number;
-    stock: number | null; // null = unlimited
+    stock: number | null;
     vendor_id: string | null;
     is_active: boolean | null;
     created_at: string;
@@ -30,10 +31,11 @@ export interface Reward {
 
 /** One row of `reward_redemptions`, joined with the reward title. */
 export interface Redemption {
-    id: string;
+    id: number;
     student_id: string;
-    reward_id: string | null;
-    points_spent: number;
+    reward_id: number | null;
+    points_spent: number | null;
+    points_used: number | null; // older column, kept equal to points_spent
     redemption_code: string | null;
     status: string | null;
     created_at: string;
@@ -42,7 +44,7 @@ export interface Redemption {
 
 /** What `redeem_reward` returns. */
 export interface RedeemResult {
-    redemption_id: string;
+    redemption_id: number;
     reward_title: string;
     code: string;
     points_spent: number;

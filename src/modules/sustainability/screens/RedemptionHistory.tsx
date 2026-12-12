@@ -74,7 +74,7 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
             kind: 'spent',
             title: r.reward_store?.title ?? 'Reward',
             subtitle: r.redemption_code ? `Code ${r.redemption_code}${r.status === 'used' ? ' · used' : ''}` : 'Redeemed',
-            points: Number(r.points_spent ?? 0),
+            points: Number(r.points_spent ?? r.points_used ?? 0),
             date: r.created_at,
         }));
 

@@ -20,7 +20,7 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
     const [rewards, setRewards] = useState<Reward[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
-    const [redeemingId, setRedeemingId] = useState<string | null>(null);
+    const [redeemingId, setRedeemingId] = useState<number | null>(null);
     const [receipt, setReceipt] = useState<RedeemResult | null>(null);
 
     const load = useCallback(async () => {
@@ -53,7 +53,7 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
         }
         Alert.alert(
             'Redeem reward?',
-            `${reward.title}\n\n${reward.points_cost} pts will be deducted.\nBalance after: ${balance - reward.points_cost} pts`,
+            `${reward.title ?? reward.reward_name}\n\n${reward.points_cost} pts will be deducted.\nBalance after: ${balance - reward.points_cost} pts`,
             [
                 { text: 'Cancel', style: 'cancel' },
                 { text: 'Redeem', onPress: () => redeem(reward) },
@@ -94,7 +94,7 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
 
             <FlatList
                 data={rewards}
-                keyExtractor={(r) => r.id}
+                keyExtractor={(r) => String(r.id)}
                 contentContainerStyle={styles.list}
                 refreshControl={
                     <RefreshControl
@@ -127,7 +127,7 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
                                     <Ionicons name={icon} size={22} color={COLORS.green} />
                                 </View>
                                 <View style={{ flex: 1 }}>
-                                    <Text style={styles.title}>{item.title}</Text>
+                                    <Text style={styles.title}>{item.title ?? item.reward_name}</Text>
                                     {!!item.description && <Text style={styles.desc}>{item.description}</Text>}
                                     <Text style={styles.stock}>
                                         {item.stock === null ? 'Unlimited' : outOfStock ? 'Out of stock' : `${item.stock} left`}

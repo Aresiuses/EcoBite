@@ -13,9 +13,11 @@ import ActiveListingsScreen from './src/modules/vendor/screens/ActiveListingScre
 import QrScannerScreen from './src/modules/vendor/screens/QrScannerScreen';
 import WasteAnalyticsScreen from './src/modules/vendor/screens/WasteAnalyticsScreen';
 import StudentNavigator, { StudentTab } from './src/modules/student/StudentNavigator';
+import ManageRewardsScreen from './src/modules/sustainability/screens/ManageRewardsScreen';
 
 type Role = 'student' | 'vendor' | 'admin';
 type VendorTab = 'quick-drop' | 'inventory' | 'scan' | 'analytics' | 'profile';
+type StaffTab = VendorTab | 'rewards'; // 'rewards' is admin-only (UC-SU08)
 
 interface TabConfig<K extends string> {
     key: K;
@@ -30,6 +32,12 @@ const VENDOR_TABS: TabConfig<VendorTab>[] = [
     { key: 'scan', label: 'Scan QR', activeIcon: 'qr-code', inactiveIcon: 'qr-code-outline' },
     { key: 'analytics', label: 'Stats', activeIcon: 'bar-chart', inactiveIcon: 'bar-chart-outline' },
     { key: 'profile', label: 'Stall', activeIcon: 'storefront', inactiveIcon: 'storefront-outline' },
+];
+
+// Admins see the vendor tabs plus the reward store manager (Sustainability module, UC-SU08).
+const ADMIN_TABS: TabConfig<StaffTab>[] = [
+    ...VENDOR_TABS,
+    { key: 'rewards', label: 'Rewards', activeIcon: 'gift', inactiveIcon: 'gift-outline' },
 ];
 
 const STUDENT_TABS: TabConfig<StudentTab>[] = [
@@ -85,7 +93,7 @@ export default function App() {
     const [session, setSession] = useState<Session | null>(null);
     const [role, setRole] = useState<Role | null>(null);
     const [roleLoading, setRoleLoading] = useState(false);
-    const [vendorTab, setVendorTab] = useState<VendorTab>('quick-drop');
+    const [vendorTab, setVendorTab] = useState<StaffTab>('quick-drop');
     const [studentTab, setStudentTab] = useState<StudentTab>('feed');
 
     useEffect(() => {
@@ -167,6 +175,7 @@ export default function App() {
                         {vendorTab === 'scan' && <QrScannerScreen />}
                         {vendorTab === 'analytics' && <WasteAnalyticsScreen />}
                         {vendorTab === 'profile' && <VendorProfileScreen />}
+                        {vendorTab === 'rewards' && role === 'admin' && <ManageRewardsScreen />}
                     </>
                 )}
             </View>
@@ -175,7 +184,11 @@ export default function App() {
             {isStudent ? (
                 <BottomTabBar tabs={STUDENT_TABS} activeTab={studentTab} onChange={setStudentTab} />
             ) : (
-                <BottomTabBar tabs={VENDOR_TABS} activeTab={vendorTab} onChange={setVendorTab} />
+                <BottomTabBar<StaffTab>
+                    tabs={role === 'admin' ? ADMIN_TABS : VENDOR_TABS}
+                    activeTab={vendorTab}
+                    onChange={setVendorTab}
+                />
             )}
         </SafeAreaView>
     );
