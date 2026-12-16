@@ -8,6 +8,7 @@ import { supabase } from './src/lib/supabase';
 import AuthScreen from './src/modules/auth/AuthScreen';
 import VendorProfileScreen from './src/modules/vendor/screens/VendorProfileScreen';
 import QuickDropScreen from "./src/modules/vendor/screens/QuickDropScreen";
+import AdminIncidentReviewScreen from './src/modules/food-safety/screens/AdminIncidentReviewScreen';
 
 type VendorTab = 'quick-drop' | 'profile';
 
