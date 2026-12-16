@@ -22,10 +22,10 @@ EcoBite connects USM cafeteria vendors and event organizers with verified `@stud
 
 ### 1. Clone & Install Dependencies
 ```bash
-git clone [https://github.com/](https://github.com/)<YOUR_USERNAME>/EcoBite-USM.git
-cd EcoBite-USM
-npm install
-```
+   git clone [https://github.com/Aresiuses/EcoBite.git](https://github.com/Aresiuses/EcoBite.git)
+   cd EcoBite
+   npm install
+   ```
 
 ### 2. Configure environment variables:
 Create a `.env` file in the root folder (copy `.env.example`) and paste the shared project keys
@@ -91,10 +91,10 @@ EcoBite/
 ### 📋 Module Deliverables
 
 #### Module 1: Student / Client Module (`src/modules/student/`) — *Arunpillai*
-* [ ] **Profile & Dietary Preferences (`UC-S02`):** Allow students to configure Halal, Vegetarian, Allergies, and preferred campus hubs.
-* [ ] **Surplus Feed & Filters (`UC-S04`):** Fetch `active` listings from `listings` table (with Supabase Realtime updates) and filter by price (free/discounted), dietary tags, and hub.
-* [ ] **Atomic Reservation & QR Pass (`UC-S05`):** Call `supabase.rpc('reserve_surplus_food', ...)` and render the returned `qr_token` using `react-native-qrcode-svg`.
-* [ ] **Claim History & Feedback (`UC-S09`):** Display past `claimed` reservations and allow rating the pickup experience.
+* [x] **Profile & Dietary Preferences (`UC-S02`):** Allow students to configure Halal, Vegetarian, Allergies, and preferred campus hubs.
+* [x] **Surplus Feed & Filters (`UC-S04`):** Fetch `active` listings from `listings` table (with Supabase Realtime updates) and filter by price (free/discounted), dietary tags, and hub.
+* [x] **Atomic Reservation & QR Pass (`UC-S05`):** Call `supabase.rpc('reserve_surplus_food', ...)` and render the returned `qr_token` using `react-native-qrcode-svg`.
+* [x] **Claim History & Feedback (`UC-S09`):** Display past `claimed` reservations and allow rating the pickup experience.
 
 #### Module 2: Vendor Module (`src/modules/vendor/`) — *Muhammad Adel Rahman*
 * [x] **Stall Profile & Menu Presets (`UC-V01`):** Stall onboarding, campus hub selection, operating hours dropdowns, Halal toggle, and quick menu presets.
