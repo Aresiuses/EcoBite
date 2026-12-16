@@ -1,13 +1,14 @@
 import React, { useState, useEffect } from 'react';
 import {
     SafeAreaView, View, Text, TouchableOpacity,
-    StyleSheet, Platform, StatusBar
+    StyleSheet, Platform, StatusBar, ActivityIndicator
 } from 'react-native';
 import { Session } from '@supabase/supabase-js';
 import { supabase } from './src/lib/supabase';
 import AuthScreen from './src/modules/auth/AuthScreen';
 import VendorProfileScreen from './src/modules/vendor/screens/VendorProfileScreen';
 import QuickDropScreen from "./src/modules/vendor/screens/QuickDropScreen";
+// EDIT 1: Module 4 admin screen
 import AdminIncidentReviewScreen from './src/modules/food-safety/screens/AdminIncidentReviewScreen';
 
 type VendorTab = 'quick-drop' | 'profile';
@@ -15,6 +16,19 @@ type VendorTab = 'quick-drop' | 'profile';
 export default function App() {
     const [session, setSession] = useState<Session | null>(null);
     const [activeTab, setActiveTab] = useState<VendorTab>('quick-drop')
+
+    // EDIT 2: load the signed-in user's role (student / vendor / admin)
+    const [role, setRole] = useState<string | null>(null);
+
+    useEffect(() => {
+        if (!session) { setRole(null); return; }
+        supabase
+            .from('profiles')
+            .select('role')
+            .eq('id', session.user.id)
+            .single()
+            .then(({ data }) => setRole(data?.role ?? null));
+    }, [session]);
 
     useEffect(() => {
         supabase.auth.getSession().then(({ data: { session } }) => {
@@ -45,22 +59,44 @@ export default function App() {
                 </TouchableOpacity>
             </View>
 
+            {/* EDIT 3: each role only sees its own screens */}
             <View style={{ flex: 1 }}>
-                {activeTab === 'quick-drop' ? <QuickDropScreen /> : <VendorProfileScreen />}
+                {role === 'admin' ? (
+                    <AdminIncidentReviewScreen />
+                ) : role === 'vendor' ? (
+                    activeTab === 'quick-drop' ? <QuickDropScreen /> : <VendorProfileScreen />
+                ) : role === 'student' ? (
+                    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', padding: 24 }}>
+                        <Text style={{ fontSize: 16, fontWeight: '700', color: '#0f172a' }}>
+                            Student screens coming soon
+                        </Text>
+                    </View>
+                ) : (
+                    <ActivityIndicator style={{ flex: 1 }} size="large" color="#16a34a" />
+                )}
             </View>
 
-            <View style={styles.bottomNav}>
-                <TouchableOpacity style={styles.navItem} onPress={() => setActiveTab('quick-drop')}>
-                    <Text style={[styles.navText, activeTab === 'quick-drop' && styles.navTextActive]}>
-                        + Quick Drop
-                    </Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={styles.navItem} onPress={() => setActiveTab('profile')}>
-                    <Text style={[styles.navText, activeTab === 'profile' && styles.navTextActive]}>
-                        Stall Profile
-                    </Text>
-                </TouchableOpacity>
-            </View>
+            {/* EDIT 4: bottom tabs per role */}
+            {role === 'admin' ? (
+                <View style={styles.bottomNav}>
+                    <View style={styles.navItem}>
+                        <Text style={[styles.navText, styles.navTextActive]} numberOfLines={1}>Reports</Text>
+                    </View>
+                </View>
+            ) : role === 'vendor' ? (
+                <View style={styles.bottomNav}>
+                    <TouchableOpacity style={styles.navItem} onPress={() => setActiveTab('quick-drop')}>
+                        <Text style={[styles.navText, activeTab === 'quick-drop' && styles.navTextActive]}>
+                            + Quick Drop
+                        </Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.navItem} onPress={() => setActiveTab('profile')}>
+                        <Text style={[styles.navText, activeTab === 'profile' && styles.navTextActive]}>
+                            Stall Profile
+                        </Text>
+                    </TouchableOpacity>
+                </View>
+            ) : null}
         </SafeAreaView>
     );
 }
@@ -88,7 +124,7 @@ const styles = StyleSheet.create({
         flexDirection: 'row',
         backgroundColor: '#fff',
         borderTopWidth: 1,
-        borderTopColor: 'e2e8f0',
+        borderTopColor: '#e2e8f0',
         paddingVertical: 12,
     },
     navItem: {flex: 1, alignItems: 'center' },
