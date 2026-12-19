@@ -2,6 +2,10 @@
 // UC-S07: Per-claim CO2e + points summary (full dashboard lives in the Sustainability module).
 // UC-S09: Claim history + rate the pickup experience.
 // Cancel: give up an uncollected pass so the portion goes back to the feed.
+// Fix (v1.1): reservation_feedback is one-to-one with reservations (unique reservation_id), so
+// Supabase returns it as an OBJECT, not an array. Reading it as feedback[0] always gave undefined,
+// so "Rate pickup" kept showing after rating. Same for reports: the screen never checked whether the
+// student had already reported a meal. Both are now hidden once done.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     View, Text, SectionList, StyleSheet, TouchableOpacity, RefreshControl, ActivityIndicator, Alert,
@@ -24,6 +28,22 @@ interface Props {
     onProfileChanged: () => void; // re-load profile so CO2/points totals refresh after a claim
 }
 
+type FeedbackRow = { rating: number; comment: string | null };
+type ReportRow = { reservation_id: string; status: string | null };
+
+/** Works whether Supabase returns the embedded feedback as an object (one-to-one) or an array. */
+function getFeedback(r: Reservation): FeedbackRow | null {
+    const fb = r.reservation_feedback as FeedbackRow | FeedbackRow[] | null | undefined;
+    if (!fb) return null;
+    return Array.isArray(fb) ? fb[0] ?? null : fb;
+}
+
+function reportLabel(status: string | null): string {
+    if (status === 'upheld') return '🚩 Reported · upheld by admin';
+    if (status === 'dismissed') return '🚩 Reported · reviewed, no action';
+    return '🚩 Reported · under review';
+}
+
 function isActive(r: Reservation): boolean {
     return r.status === 'pending' && minutesLeft(r.pickup_deadline) >= 0;
 }
@@ -44,6 +64,7 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
     const [cancellingId, setCancellingId] = useState<string | null>(null);
     const [, setTick] = useState(0); // re-render every 30s so the 15-min pickup countdown stays fresh
     const [reportTarget, setReportTarget] = useState<Reservation | null>(null);
+    const [reports, setReports] = useState<Record<string, string | null>>({}); // reservation_id -> report status
 
     useEffect(() => {
         const timer = setInterval(() => setTick((t) => t + 1), 30000);
@@ -59,6 +80,24 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
             .order('created_at', { ascending: false });
         if (error) console.warn('[student] fetch reservations failed:', error.message);
         else setReservations((data ?? []) as Reservation[]);
+
+        // Which meals this student already reported (needs supabase/migrations/student_report_visibility.sql)
+        const { data: reportRows, error: reportErr } = await supabase
+            .from('quality_reports')
+            .select('reservation_id, status')
+            .eq('reporter_id', profile.id);
+        if (reportErr) {
+            console.warn('[student] fetch reports failed:', reportErr.message);
+        } else {
+            setReports((prev) => {
+                const next = { ...prev };
+                ((reportRows ?? []) as ReportRow[]).forEach((row) => {
+                    next[row.reservation_id] = row.status ?? 'open';
+                });
+                return next;
+            });
+        }
+
         setLoading(false);
         setRefreshing(false);
     }, [profile]);
@@ -112,6 +151,13 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
         });
         setSubmitting(false);
         if (error) {
+            // 23505 = this pickup was already rated (e.g. from another phone): just refresh.
+            if (error.code === '23505') {
+                setRateTarget(null);
+                fetchReservations();
+                Alert.alert('Already rated', 'You have already rated this pickup.');
+                return;
+            }
             Alert.alert('Could not submit', error.message);
             return;
         }
@@ -190,7 +236,8 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
         }
 
         const status = statusLabel(item);
-        const feedback = item.reservation_feedback?.[0];
+        const feedback = getFeedback(item);
+        const reportStatus = item.id in reports ? reports[item.id] : undefined;
         return (
             <View style={styles.card}>
                 <View style={{ flex: 1 }}>
@@ -223,7 +270,9 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
                             </TouchableOpacity>
                         )
                     ) : null}
-                    {item.status === 'claimed' && item.listings?.vendor_id ? (
+                    {item.status === 'claimed' && reportStatus !== undefined ? (
+                        <Text style={styles.reported}>{reportLabel(reportStatus)}</Text>
+                    ) : item.status === 'claimed' && item.listings?.vendor_id ? (
                         <TouchableOpacity
                             style={[styles.rateBtn, { borderColor: COLORS.red, marginTop: 6 }]}
                             onPress={() => setReportTarget(item)}
@@ -306,7 +355,13 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
                             reservationId={reportTarget.id}
                             listingId={reportTarget.listing_id}
                             vendorId={reportTarget.listings.vendor_id}
-                            onDone={() => setReportTarget(null)}
+                            onDone={() => {
+                                // Hide "Report food issue" straight away, then sync with the database.
+                                const id = reportTarget.id;
+                                setReports((prev) => ({ ...prev, [id]: 'open' }));
+                                setReportTarget(null);
+                                fetchReservations();
+                            }}
                         />
                     ) : null}
                 </View>
@@ -359,6 +414,7 @@ const styles = StyleSheet.create({
     status: { fontSize: 12, fontWeight: '700' },
     impact: { fontSize: 12, color: COLORS.green, fontWeight: '600', marginTop: 6 },
     rated: { fontSize: 13, color: '#f59e0b', marginTop: 6 },
+    reported: { fontSize: 12, color: COLORS.red, fontWeight: '600', marginTop: 8 },
     rateBtn: {
         alignSelf: 'flex-start',
         borderWidth: 1,

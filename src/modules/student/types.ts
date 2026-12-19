@@ -43,5 +43,9 @@ export interface Reservation {
     co2_prevented_kg?: number | null;
     points_awarded?: number | null;
     listings: FeedListing | null;
-    reservation_feedback: { rating: number; comment: string | null }[] | null;
+    // One-to-one (reservation_id is unique), so Supabase returns an object; typed loosely to be safe.
+    reservation_feedback:
+        | { rating: number; comment: string | null }
+        | { rating: number; comment: string | null }[]
+        | null;
 }
