@@ -8,7 +8,9 @@ import { useStudentProfile } from './hooks/useStudentProfile';
 import SustainabilityNavigator from '../sustainability/SustainabilityNavigator';
 import { SustainabilityView } from '../sustainability/types';
 import MembershipNavigator from '../membership/MembershipNavigator';
+import { MembershipView } from '../membership/types';
 import { useMembership, usePayForwardStatus } from '../membership/hooks/useMembership';
+import { loadExpiringVouchers, onVoucherReminderTapped, syncVoucherReminders } from '../sustainability/voucherReminders';
 
 export type StudentTab = 'feed' | 'passes' | 'impact' | 'plan' | 'profile';
 
@@ -21,12 +23,22 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
     const [passesRefreshKey, setPassesRefreshKey] = useState(0);
     const [impactView, setImpactView] = useState<SustainabilityView>('impact');
     const [membershipKey, setMembershipKey] = useState(0);
+    const [planView, setPlanView] = useState<MembershipView>('plan');
     const { profile, loading, reload, save } = useStudentProfile();
 
     // v1.2: subscription gate + Pay Forward Day (re-checked whenever the tab changes)
     const { membership } = useMembership(membershipKey);
     const { status: payForward } = usePayForwardStatus(membershipKey);
     const canReserve = membership ? !membership.require_subscription || membership.active : null;
+
+    // v1.2: voucher expiry reminders (phone notifications 2 days + 1 day before) and an in-app banner
+    const [expiringVouchers, setExpiringVouchers] = useState<{ code: string; title: string; expiresAt: string }[]>([]);
+    const studentId = profile?.id ?? null;
+    useEffect(() => {
+        if (!studentId) return;
+        syncVoucherReminders(studentId);
+        loadExpiringVouchers(studentId).then(setExpiringVouchers);
+    }, [studentId, tab]);
 
     const onReserved = useCallback(() => {
         setPassesRefreshKey((k) => k + 1);
@@ -39,11 +51,30 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
         onTabChange?.('impact');
     }, [onTabChange]);
 
-    const openPlan = useCallback(() => onTabChange?.('plan'), [onTabChange]);
+    // v1.2: open Impact -> History, where the student can show the voucher QR
+    const openVouchers = useCallback(() => {
+        setImpactView('history');
+        onTabChange?.('impact');
+    }, [onTabChange]);
+
+    // Tapping a reminder notification opens the vouchers
+    useEffect(() => onVoucherReminderTapped(() => openVouchers()), [openVouchers]);
+
+    const openPlan = useCallback(() => {
+        setPlanView('plan');
+        onTabChange?.('plan');
+    }, [onTabChange]);
+
+    // v1.2: the Pay Forward card on the Feed opens Plan -> Pay Forward directly.
+    const openPayForward = useCallback(() => {
+        setPlanView('payforward');
+        onTabChange?.('plan');
+    }, [onTabChange]);
 
     // Opening Impact from the bottom bar should still land on the Impact dashboard.
     useEffect(() => {
         if (tab !== 'impact') setImpactView('impact');
+        if (tab !== 'plan') setPlanView('plan'); // same for the Plan tab
     }, [tab]);
 
     // Refresh membership/pool whenever the student switches tabs
@@ -60,6 +91,9 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
                     onOpenRanks={onTabChange ? openRanks : undefined}
                     canReserve={canReserve}
                     onOpenPlan={onTabChange ? openPlan : undefined}
+                    onOpenPayForward={onTabChange ? openPayForward : undefined}
+                    expiringVouchers={expiringVouchers}
+                    onOpenVouchers={onTabChange ? openVouchers : undefined}
                     payForward={payForward}
                 />
             )}
@@ -73,6 +107,7 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
                                                           initialView={impactView} />}
             {tab === 'plan' && (
                 <MembershipNavigator
+                    initialView={planView}
                     refreshKey={membershipKey}
                     onMembershipChanged={() => setMembershipKey((k) => k + 1)}
                 />

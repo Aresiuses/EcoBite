@@ -13,7 +13,7 @@ import ActiveListingsScreen from './src/modules/vendor/screens/ActiveListingScre
 import QrScannerScreen from './src/modules/vendor/screens/QrScannerScreen';
 import WasteAnalyticsScreen from './src/modules/vendor/screens/WasteAnalyticsScreen';
 import StudentNavigator, { StudentTab } from './src/modules/student/StudentNavigator';
-import ManageRewardsScreen from './src/modules/sustainability/screens/ManageRewardsScreen';
+import AdminRewardsNavigator from './src/modules/sustainability/AdminRewardsNavigator';
 import { AdminIncidentReviewScreen } from './src/modules/food-safety';
 import AdminFinanceScreen from './src/modules/membership/admin/AdminFinanceScreen';
 
@@ -180,7 +180,7 @@ export default function App() {
                         {vendorTab === 'scan' && <QrScannerScreen />}
                         {vendorTab === 'analytics' && <WasteAnalyticsScreen />}
                         {vendorTab === 'profile' && <VendorProfileScreen />}
-                        {vendorTab === 'rewards' && role === 'admin' && <ManageRewardsScreen />}
+                        {vendorTab === 'rewards' && role === 'admin' && <AdminRewardsNavigator />}
                         {vendorTab === 'incidents' && role === 'admin' && <AdminIncidentReviewScreen />}
                         {vendorTab === 'finance' && role === 'admin' && <AdminFinanceScreen />}
                     </>

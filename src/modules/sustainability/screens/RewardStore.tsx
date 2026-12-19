@@ -8,8 +8,8 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
-import { COLORS, REWARD_CATEGORY_ICON } from '../constants';
-import { RedeemResult, Reward, Voucher } from '../types';
+import { COLORS, REWARD_CATEGORY_ICON, isItemReward } from '../constants';
+import { RedeemResult, Reward, RewardCollection, Voucher, collectLabel } from '../types';
 import VoucherQrModal from '../components/VoucherQrModal';
 
 interface Props {
@@ -24,8 +24,13 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
     const [refreshing, setRefreshing] = useState(false);
     const [redeemingId, setRedeemingId] = useState<number | null>(null);
     const [voucher, setVoucher] = useState<Voucher | null>(null);
+    const [collection, setCollection] = useState<RewardCollection | null>(null); // v1.2: my desasiswa partner stall
 
     const load = useCallback(async () => {
+        supabase.rpc('my_reward_collection').then(({ data: c, error: ce }) => {
+            if (ce) console.warn('[sustainability] my_reward_collection failed:', ce.message);
+            else setCollection(c as RewardCollection);
+        });
         const { data, error } = await supabase
             .from('reward_store')
             .select('*')
@@ -45,7 +50,26 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
         load();
     }, [load]);
 
+    /** v1.2: where this reward is collected, and whether the student can collect it at all. */
+    function whereToCollect(reward: Reward): { label: string; blocked: boolean } {
+        if (reward.vendor_id) return { label: 'Only at the stall offering it', blocked: false };
+        if (!isItemReward(reward.category)) return { label: 'Any EcoBite vendor', blocked: false };
+        const p = collection?.partner;
+        if (p) return { label: `${p.stall_name}${p.campus_hub ? ` · ${p.campus_hub}` : ''} (${collection?.desasiswa} partner stall)`, blocked: false };
+        return {
+            label: collection?.desasiswa
+                ? `No partner stall for ${collection.desasiswa} yet`
+                : 'Set your desasiswa to collect items',
+            blocked: true,
+        };
+    }
+
     function confirmRedeem(reward: Reward) {
+        const where = whereToCollect(reward);
+        if (where.blocked) {
+            Alert.alert('Not available yet', `${where.label}, so this item can't be collected. Drink vouchers work at any EcoBite vendor.`);
+            return;
+        }
         if (balance < reward.points_cost) {
             Alert.alert(
                 'Not enough points',
@@ -55,7 +79,7 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
         }
         Alert.alert(
             'Redeem reward?',
-            `${reward.title ?? reward.reward_name}\n\n${reward.points_cost} pts will be deducted.\nBalance after: ${balance - reward.points_cost} pts`,
+            `${reward.title ?? reward.reward_name}\n📍 Collect at: ${where.label}\nValid for 7 days.\n\n${reward.points_cost} pts will be deducted.\nBalance after: ${balance - reward.points_cost} pts`,
             [
                 { text: 'Cancel', style: 'cancel' },
                 { text: 'Redeem', onPress: () => redeem(reward) },
@@ -73,12 +97,22 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
             return;
         }
         const result = data as RedeemResult;
+        // v1.2: read back where to collect it and when it expires
+        const { data: row } = await supabase
+            .from('reward_redemptions')
+            .select('expires_at, collect_scope, collect_vendor:vendors!reward_redemptions_collect_vendor_id_fkey(stall_name, campus_hub)')
+            .eq('id', result.redemption_id)
+            .maybeSingle();
+        const cv = (row as any)?.collect_vendor;
+        const cvRow = Array.isArray(cv) ? cv[0] : cv;
         setVoucher({
             code: result.code,
             title: result.reward_title,
             status: 'issued',
             pointsSpent: result.points_spent,
             newBalance: result.new_balance,
+            expiresAt: (row as any)?.expires_at ?? null,
+            collectAt: collectLabel((row as any)?.collect_scope, cvRow?.stall_name, cvRow?.campus_hub),
         });
         load();
         onRedeemed();
@@ -124,6 +158,7 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
                 }
                 renderItem={({ item }) => {
                     const outOfStock = item.stock !== null && item.stock <= 0;
+                    const where = whereToCollect(item);
                     const affordable = balance >= item.points_cost;
                     const disabled = outOfStock || redeemingId !== null;
                     const icon = (REWARD_CATEGORY_ICON[item.category ?? 'other'] ?? 'star-outline') as keyof typeof Ionicons.glyphMap;
@@ -140,6 +175,9 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
                                     {!!item.description && <Text style={styles.desc}>{item.description}</Text>}
                                     <Text style={styles.stock}>
                                         {item.stock === null ? 'Unlimited' : outOfStock ? 'Out of stock' : `${item.stock} left`}
+                                    </Text>
+                                    <Text style={[styles.where, where.blocked && { color: COLORS.red }]}>
+                                        📍 {where.label}
                                     </Text>
                                 </View>
                                 <View style={styles.costPill}>
@@ -204,6 +242,7 @@ const styles = StyleSheet.create({
     title: { fontSize: 15, fontWeight: '800', color: COLORS.text },
     desc: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
     stock: { fontSize: 11, color: COLORS.amber, marginTop: 4, fontWeight: '600' },
+    where: { fontSize: 11, color: COLORS.greenDark, marginTop: 3, fontWeight: '600' },
     costPill: { backgroundColor: COLORS.amberLight, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 8 },
     costText: { fontSize: 12, fontWeight: '800', color: COLORS.amber },
     progressWrap: { gap: 4 },

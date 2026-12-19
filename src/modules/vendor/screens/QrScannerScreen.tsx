@@ -18,6 +18,12 @@ interface VoucherPreview {
     issued_at: string | null;
     reward_stall: string | null;
     valid_here: boolean;
+    // v1.2 collection points
+    reward_hub?: string | null;
+    collect_scope?: 'any_vendor' | 'partner_stall' | 'offering_stall';
+    expires_at?: string | null;
+    expired?: boolean;
+    student_name?: string | null;
 }
 
 interface VoucherReceipt {
@@ -374,7 +380,9 @@ export default function QrScannerScreen() {
                     <View style={styles.modalCard}>
                         <Text style={styles.voucherBadge}>REWARD VOUCHER</Text>
                         <Text style={styles.modalTitle}>{voucher?.title}</Text>
-                        <Text style={styles.tokenPreview}>Code: {voucher?.code}</Text>
+                        <Text style={styles.tokenPreview}>
+                            Code: {voucher?.code}{voucher?.student_name ? ` · ${voucher.student_name}` : ''}
+                        </Text>
 
                         {voucher && voucher.status === 'used' ? (
                             <View style={[styles.voucherStatus, styles.voucherStatusBad]}>
@@ -385,18 +393,32 @@ export default function QrScannerScreen() {
                                     over the reward again.
                                 </Text>
                             </View>
+                        ) : voucher && voucher.expired ? (
+                            <View style={[styles.voucherStatus, styles.voucherStatusBad]}>
+                                <Text style={styles.voucherStatusTitleBad}>Expired</Text>
+                                <Text style={styles.voucherStatusSub}>
+                                    This voucher expired
+                                    {voucher.expires_at ? ` on ${new Date(voucher.expires_at).toLocaleDateString()}` : ''}. Do not hand
+                                    over the reward.
+                                </Text>
+                            </View>
                         ) : voucher && !voucher.valid_here ? (
                             <View style={[styles.voucherStatus, styles.voucherStatusBad]}>
-                                <Text style={styles.voucherStatusTitleBad}>Not valid at your stall</Text>
+                                <Text style={styles.voucherStatusTitleBad}>Collect at another stall</Text>
                                 <Text style={styles.voucherStatusSub}>
-                                    This reward can only be used at {voucher.reward_stall ?? 'the stall that offered it'}.
+                                    {voucher.collect_scope === 'partner_stall'
+                                        ? `This item is held by the student's desasiswa partner stall: ${voucher.reward_stall ?? 'another stall'}${voucher.reward_hub ? ` (${voucher.reward_hub})` : ''}.`
+                                        : `This reward can only be used at ${voucher.reward_stall ?? 'the stall that offered it'}.`}
                                 </Text>
                             </View>
                         ) : (
                             <View style={[styles.voucherStatus, styles.voucherStatusOk]}>
                                 <Text style={styles.voucherStatusTitleOk}>Valid · not used yet</Text>
                                 <Text style={styles.voucherStatusSub}>
-                                    Hand over the reward, then tap Accept. The voucher can only be used once.
+                                    {voucher?.collect_scope === 'partner_stall'
+                                        ? 'You are this student\'s desasiswa partner stall. Give them the item, then tap Accept.'
+                                        : 'Hand over the reward, then tap Accept. The voucher can only be used once.'}
+                                    {voucher?.expires_at ? ` Valid until ${new Date(voucher.expires_at).toLocaleDateString()}.` : ''}
                                 </Text>
                             </View>
                         )}
@@ -408,11 +430,11 @@ export default function QrScannerScreen() {
                                 onPress={() => setVoucher(null)}
                             >
                                 <Text style={styles.cancelText}>
-                                    {voucher && (voucher.status === 'used' || !voucher.valid_here) ? 'Close' : 'Cancel'}
+                                    {voucher && (voucher.status === 'used' || voucher.expired || !voucher.valid_here) ? 'Close' : 'Cancel'}
                                 </Text>
                             </TouchableOpacity>
 
-                            {voucher && voucher.status !== 'used' && voucher.valid_here && (
+                            {voucher && voucher.status !== 'used' && !voucher.expired && voucher.valid_here && (
                                 <TouchableOpacity
                                     style={styles.confirmBtn}
                                     disabled={acceptingVoucher}

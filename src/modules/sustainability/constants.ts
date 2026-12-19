@@ -66,3 +66,14 @@ export function parseVoucherCode(raw: string): string | null {
         : text;
     return VOUCHER_CODE_PATTERN.test(code) ? code.toUpperCase() : null;
 }
+
+/** Same list as AuthScreen's DESASISWA_LIST (used for reward partner stalls). */
+export const DESASISWA_LIST = [
+    'Restu', 'Saujana', 'Tekun', 'Indah Kembara',
+    'Aman Damai', 'Fajar Harapan', 'Bakti Permai', 'Cahaya Gemilang',
+];
+
+/** Drink/food vouchers can be used at any vendor; everything else is an item collected at a partner stall. */
+export function isItemReward(category: string | null | undefined): boolean {
+    return (category ?? 'other').toLowerCase() !== 'voucher';
+}
