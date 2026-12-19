@@ -6,6 +6,7 @@ import {
 import { supabase } from '../../../lib/supabase';
 import { Vendor, MenuPreset } from '../../../types/database';
 import SafetyChecklistModal from '../components/SafetyChecklistModal';
+import { validateExpiry, foodTypeFromCategory } from '../../food-safety';
 
 const FOOD_CATEGORIES: MenuPreset['food_category'][] = [
     'rice', 'chicken', 'vegetables', 'noodles', 'beverages', 'other'
@@ -104,6 +105,12 @@ export default function QuickDropScreen() {
 
         setPublishing(true);
         const expiresAt = new Date(Date.now() + expiryMinutes * 60 * 1000).toISOString();
+
+        const expiryError = validateExpiry(new Date(expiresAt), foodTypeFromCategory(foodCategory));
+        if (expiryError) {
+            Alert.alert('Unsafe Pickup Window', expiryError);
+            return;
+        }
 
         const { error } = await supabase.from('listings').insert({
             vendor_id: vendor.id,

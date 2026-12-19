@@ -3,6 +3,7 @@ import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'rea
 import { COLORS } from '../constants';
 import { FeedListing } from '../types';
 import { formatDeadline, formatPrice, minutesLeft, openDirections } from '../utils';
+import { CountdownBadge } from '../../food-safety';
 
 interface Props {
     listing: FeedListing;
@@ -34,11 +35,9 @@ export default function ListingCard({ listing, conflicts, reserving, onReserve }
                 </View>
             </View>
 
-            <View style={styles.metaRow}>
+            <View style={[styles.metaRow, { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' }]}>
                 <Text style={styles.meta}>🍱 {listing.remaining_portions} left</Text>
-                <Text style={[styles.meta, urgent && { color: COLORS.red, fontWeight: '700' }]}>
-                    ⏰ Collect before {formatDeadline(listing.expires_at)} ({mins} min)
-                </Text>
+                <CountdownBadge expiresAt={listing.expires_at} />
             </View>
 
             {tags.length > 0 || (listing.allergens ?? []).length > 0 ? (

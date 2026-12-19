@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { supabase } from '../../../lib/supabase';
 import { Vendor, SurplusListing } from '../../../types/database';
+import { CountdownBadge, markExpiredListings } from '../../food-safety';
 
 interface ListingWithReservations extends SurplusListing {
     pendingPortions: number;
@@ -220,24 +221,18 @@ export default function ActiveListingsScreen() {
                                     </Text>
                                 </View>
 
-                                <View
-                                    style={[
-                                        styles.statusBadge,
-                                        isExpired
-                                            ? styles.badgeExpired
-                                            : item.status === 'sold_out'
-                                                ? styles.badgeSoldOut
-                                                : styles.badgeActive,
-                                    ]}
-                                >
-                                    <Text style={styles.statusText}>
-                                        {isExpired
-                                            ? 'EXPIRED'
-                                            : item.status === 'sold_out'
-                                                ? 'ALL RESERVED'
-                                                : getMinutesRemaining(item.expires_at)}
-                                    </Text>
-                                </View>
+                                {item.status === 'sold_out' ? (
+                                    <View style={[styles.statusBadge, styles.badgeSoldOut]}>
+                                        <Text style={styles.statusText}>ALL RESERVED</Text>
+                                    </View>
+                                ) : (
+                                    <CountdownBadge
+                                        expiresAt={item.expires_at}
+                                        onExpire={() => {
+                                            markExpiredListings().then(() => fetchActiveListings());
+                                        }}
+                                    />
+                                )}
                             </View>
 
                             {/* Breakdown Metrics */}

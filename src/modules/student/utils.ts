@@ -1,5 +1,6 @@
 import { Alert, Linking } from 'react-native';
 import { FeedListing, StudentProfile } from './types';
+import { findAllergenConflicts } from '../food-safety';
 
 /**
  * Open Google Maps (app if installed, otherwise browser) with directions to a campus hub.
@@ -32,8 +33,7 @@ export function formatPrice(price: number): string {
 
 /** Allergens in the listing that the student said they are allergic to (case-insensitive). */
 export function allergenConflicts(listing: FeedListing, profile: StudentProfile | null): string[] {
-    const mine = (profile?.allergies ?? []).map((a) => a.toLowerCase());
-    return (listing.allergens ?? []).filter((a) => mine.includes(a.toLowerCase()));
+    return findAllergenConflicts(listing.allergens, profile?.allergies);
 }
 
 /** True if the listing meets the student's dietary requirements (Halal / Vegetarian). */

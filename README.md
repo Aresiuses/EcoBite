@@ -1,4 +1,4 @@
-# EcoBite USM 🌱🍱
+# EcoBite USM 🌱🍱 (`v1.0`)
 **Mobile Food Surplus Redistribution & Greenhouse Gas Emission Tracking for Universiti Sains Malaysia (USM)**  
 **Course:** CAT304 – Group Innovation Project and Study for Sustainability (Semester I, 2026/2027)  
 **Group:** Group 37 | **Supervisor:** Assoc. Prof. Dr. Cheah Yu-N
@@ -59,7 +59,7 @@ EcoBite/
 │   └── modules/
 │       ├── auth/                        # Shared Login / Sign-Up (@student.usm.my)
 │       ├── student/                     # Module 1: Student/Client Module
-│       ├── vendor/                      # Module 2: Vendor Module (Adel)
+│       ├── vendor/                      # Module 2: Vendor Module 
 │       ├── sustainability/              # Module 3: Sustainability & Rewards Module
 │       └── food-safety/                 # Module 4: Food Safety & QA Module
 └── App.tsx
@@ -104,24 +104,31 @@ EcoBite/
 * [x] **Overproduction & Waste Analytics (`UC-V05`):** Weekly unsold portion charts and batch-reduction recommendations.
 
 #### Module 3: Sustainability Module (`src/modules/sustainability/`) — *Herris Raj*
-* [ ] **Personal Impact Dashboard (`UC-SU02`):** Display student's `total_co2_saved_kg`, `eco_points`, meals rescued, and real-world $\text{CO}_2\text{e}$ equivalents.
-* [ ] **Points Ledger & Redemption Store (`UC-SU03` – `UC-SU06`):** Allow students to browse and redeem points for cafeteria vouchers or reusable containers.
-* [ ] **Desasiswa Impact Leaderboard (`UC-SU07`):** Aggregate `total_co2_saved_kg` grouped by `desasiswa` (normalized per resident; no individual student rankings).
-* [ ] **Vendor Reward Offers (`UC-SU08`):** Interface for vendors/admins to manage reward items and stock.
+* [x] **Personal Impact Dashboard (`UC-SU02`):** Display student's `total_co2_saved_kg`, `eco_points`, meals rescued, and real-world $\text{CO}_2\text{e}$ equivalents.
+* [x] **Points Ledger & Redemption Store (`UC-SU03` – `UC-SU06`):** Allow students to browse and redeem points for cafeteria vouchers or reusable containers.
+* [x] **Desasiswa Impact Leaderboard (`UC-SU07`):** Aggregate `total_co2_saved_kg` grouped by `desasiswa` (normalized per resident; no individual student rankings).
+* [x] **Vendor Reward Offers (`UC-SU08`):** Interface for vendors/admins to manage reward items and stock.
 
 #### Module 4: Food Safety & Quality Assurance Module (`src/modules/food-safety/`) — *Matteus Betha*
 * [x] **Mandatory Safe-Handling Checklist (`UC-FS02`):** Pre-publish safety modal gate integrated into Vendor Quick Drop.
-* [ ] **Time-to-Discard Auto-Expiry (`UC-FS01`):** Automatically filter out or mark listings `expired` once `expires_at` passes.
-* [ ] **Allergen Cross-Referencing (`UC-FS03`):** Compare `listings.allergens` against `profiles.allergies` and warn/block unsafe reservations.
-* [ ] **Quality Incident Reporting (`UC-FS04`):** Post-claim spoiled food report form that flags listings and sets `vendors.is_suspended = true` upon repeated reports.
+* [x] **Time-to-Discard Auto-Expiry (`UC-FS01`):** Automatically filter out or mark listings `expired` once `expires_at` passes.
+* [x] **Allergen Cross-Referencing (`UC-FS03`):** Compare `listings.allergens` against `profiles.allergies` and warn/block unsafe reservations.
+* [x] **Quality Incident Reporting (`UC-FS04`):** Post-claim spoiled food report form that flags listings and sets `vendors.is_suspended = true` upon repeated reports.
 
 ---
 
-### New Updates
-* using **Lucide React Native** (`lucide-react-native`), comes with Expo Template and called via `@expo/vector-icons` (if the library is not available install it with `npm install`)
+## 📝 Supervisor Showcase Feedback & Roadmap (`v1.1+`)
 
+*Items gathered from the supervisor showcase to be discussed and scoped in our next group meetup:*
+
+* [ ] **Convenient Repeated Food Listing (Templates):** Streamline recurring surplus drops so vendors can reuse saved dish/batch templates even faster than manual entry.
+* [ ] **QR-Based Points Redemption:** Define and implement the end-to-end points redemption flow at the counter (e.g., generating a redeemable voucher QR code that vendors scan to verify).
+* [ ] **Graduated Demerit Point System for Upheld Complaints:** Instead of immediately suspending a stall after upheld quality reports, introduce a demerit point threshold before triggering suspension.
+* [ ] **Higher Visibility for Desasiswa Ranking:** Surface a Desasiswa leaderboard teaser/widget directly on the student front page (Feed) to encourage friendly competition and engagement.
+* [ ] **"Wow" Features Brainstorming:** Explore high-impact differentiators to elevate the final submission and demo.
 
 ---
+
 ## 🗄️ Shared Database RPCs (Already Live in Supabase)
 
 Teammates do **not** need to write manual multi-table updates for reservations or QR claims—call these atomic functions directly:

@@ -18,6 +18,9 @@ import { FeedListing, StudentProfile } from '../types';
 import {
     allergenConflicts, extractQrToken, formatPrice, matchesPreferences, meetsDiet, minutesLeft,
 } from '../utils';
+import {
+    useListingExpiry,  CountdownBadge,  safeReserve,  AllergenWarningModal,
+} from '../../food-safety';
 
 const LISTING_SELECT = '*, vendors(stall_name, campus_hub, halal_certified)';
 
@@ -43,6 +46,15 @@ export default function SurplusFeedScreen({ profile, onReserved }: Props) {
     const [pickup, setPickup] = useState<PickupFilter>('any');
     const [myDietOnly, setMyDietOnly] = useState(true);
     const [showFilters, setShowFilters] = useState(false);
+// Auto-filters expired listings & triggers DB expire_listings() every 30s
+    const nonExpiredListings = useListingExpiry(listings);
+
+    const [safetyModal, setSafetyModal] = useState<{
+        visible: boolean;
+        mode: 'allergen' | 'dietary';
+        items: string[];
+        pendingListing?: FeedListing;
+    }>({ visible: false, mode: 'allergen', items: [] });
 
     const profileRef = useRef(profile);
     profileRef.current = profile;
@@ -106,7 +118,7 @@ export default function SurplusFeedScreen({ profile, onReserved }: Props) {
 
     const visible = useMemo(() => {
         const q = search.trim().toLowerCase();
-        return listings.filter((l) => {
+        return nonExpiredListings.filter((l) => {
             if (q) {
                 const haystack = [
                     l.item_name, l.vendors?.stall_name, l.vendors?.campus_hub, l.food_category,
@@ -123,50 +135,46 @@ export default function SurplusFeedScreen({ profile, onReserved }: Props) {
             if (myDietOnly && !meetsDiet(l, profile)) return false;
             return true;
         });
-    }, [listings, search, price, hub, category, pickup, myDietOnly, profile]);
+    }, [nonExpiredListings, search, price, hub, category, pickup, myDietOnly, profile]);
 
     function confirmReserve(listing: FeedListing) {
-        const conflicts = allergenConflicts(listing, profile);
         const body = `${listing.item_name} at ${listing.vendors?.stall_name ?? 'vendor'}\n${formatPrice(
             listing.discounted_price
         )} · pay at the counter\n\nYou'll have up to 15 minutes to collect it.`;
 
-        if (conflicts.length > 0) {
-            Alert.alert(
-                '⚠️ Allergen warning',
-                `This item contains ${conflicts.join(', ')}, which is on your allergy list. Are you sure you want to reserve it?`,
-                [
-                    { text: 'Cancel', style: 'cancel' },
-                    { text: 'Reserve anyway', style: 'destructive', onPress: () => reserve(listing) },
-                ]
-            );
-        } else {
-            Alert.alert('Reserve 1 portion?', body, [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Reserve', onPress: () => reserve(listing) },
-            ]);
-        }
+        Alert.alert('Reserve 1 portion?', body, [
+            { text: 'Cancel', style: 'cancel' },
+            { text: 'Reserve', onPress: () => reserve(listing, false) },
+        ]);
     }
 
-    async function reserve(listing: FeedListing) {
+    async function reserve(listing: FeedListing, acknowledgeDietary = false) {
         if (!profile) return;
         setReservingId(listing.id);
 
-        const { data, error } = await supabase.rpc('reserve_surplus_food', {
-            p_listing_id: listing.id,
-            p_student_id: profile.id,
-            p_portions: 1,
-        });
+        const result = await safeReserve(listing.id, profile.id, 1, { acknowledgeDietary });
 
-        if (error) {
+        if (!result.ok) {
             setReservingId(null);
-            Alert.alert('Could not reserve', error.message);
+            if (result.reason === 'allergen') {
+                setSafetyModal({ visible: true, mode: 'allergen', items: result.conflicts });
+                return;
+            }
+            if (result.reason === 'dietary') {
+                setSafetyModal({
+                    visible: true,
+                    mode: 'dietary',
+                    items: result.mismatches,
+                    pendingListing: listing,
+                });
+                return;
+            }
+            Alert.alert('Could not reserve', result.message);
             fetchListings();
             return;
         }
 
-        // reserve_surplus_food returns { reservation_id, qr_token, status: 'pending' }.
-        // Read the reservation back to get the real pickup_deadline (15-min window).
+        const data = result.data;
         const token = extractQrToken(data);
         const reservationId = (data as { reservation_id?: string } | null)?.reservation_id;
         let pickupDeadline = new Date(
@@ -182,8 +190,6 @@ export default function SurplusFeedScreen({ profile, onReserved }: Props) {
         }
 
         setReservingId(null);
-
-        // Optimistic update; Realtime will confirm.
         setListings((prev) =>
             prev.map((l) => (l.id === listing.id ? { ...l, remaining_portions: l.remaining_portions - 1 } : l))
         );
@@ -334,6 +340,21 @@ export default function SurplusFeedScreen({ profile, onReserved }: Props) {
             )}
 
             <QrPassModal pass={pass} onClose={() => setPass(null)} />
+            <AllergenWarningModal
+                visible={safetyModal.visible}
+                mode={safetyModal.mode}
+                items={safetyModal.items}
+                onClose={() => setSafetyModal((s) => ({ ...s, visible: false }))}
+                onConfirm={
+                    safetyModal.mode === 'dietary' && safetyModal.pendingListing
+                        ? () => {
+                            const target = safetyModal.pendingListing!;
+                            setSafetyModal((s) => ({ ...s, visible: false }));
+                            reserve(target, true);
+                        }
+                        : undefined
+                }
+            />
         </View>
     );
 }

@@ -12,6 +12,8 @@ import RatingModal from '../components/RatingModal';
 import { COLORS } from '../constants';
 import { Reservation, StudentProfile } from '../types';
 import { formatDeadline, formatPrice, minutesLeft, openDirections } from '../utils';
+import { Modal } from 'react-native';
+import { ReportIncidentScreen } from '../../food-safety';
 
 const RESERVATION_SELECT =
     '*, listings(*, vendors(stall_name, campus_hub, halal_certified)), reservation_feedback(rating, comment)';
@@ -41,6 +43,7 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
     const [submitting, setSubmitting] = useState(false);
     const [cancellingId, setCancellingId] = useState<string | null>(null);
     const [, setTick] = useState(0); // re-render every 30s so the 15-min pickup countdown stays fresh
+    const [reportTarget, setReportTarget] = useState<Reservation | null>(null);
 
     useEffect(() => {
         const timer = setInterval(() => setTick((t) => t + 1), 30000);
@@ -220,6 +223,14 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
                             </TouchableOpacity>
                         )
                     ) : null}
+                    {item.status === 'claimed' && item.listings?.vendor_id ? (
+                        <TouchableOpacity
+                            style={[styles.rateBtn, { borderColor: COLORS.red, marginTop: 6 }]}
+                            onPress={() => setReportTarget(item)}
+                        >
+                            <Text style={[styles.rateText, { color: COLORS.red }]}>Report food issue</Text>
+                        </TouchableOpacity>
+                    ) : null}
                 </View>
             </View>
         );
@@ -285,6 +296,21 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
                 onSubmit={submitRating}
                 onClose={() => setRateTarget(null)}
             />
+            <Modal visible={!!reportTarget} animationType="slide" onRequestClose={() => setReportTarget(null)}>
+                <View style={{ flex: 1, backgroundColor: '#fff', paddingTop: 44 }}>
+                    <TouchableOpacity onPress={() => setReportTarget(null)} style={{ paddingHorizontal: 20, paddingBottom: 8 }}>
+                        <Text style={{ color: COLORS.muted, fontWeight: '700', fontSize: 15 }}>← Back</Text>
+                    </TouchableOpacity>
+                    {reportTarget && reportTarget.listings?.vendor_id ? (
+                        <ReportIncidentScreen
+                            reservationId={reportTarget.id}
+                            listingId={reportTarget.listing_id}
+                            vendorId={reportTarget.listings.vendor_id}
+                            onDone={() => setReportTarget(null)}
+                        />
+                    ) : null}
+                </View>
+            </Modal>
         </View>
     );
 }

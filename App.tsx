@@ -13,9 +13,12 @@ import ActiveListingsScreen from './src/modules/vendor/screens/ActiveListingScre
 import QrScannerScreen from './src/modules/vendor/screens/QrScannerScreen';
 import WasteAnalyticsScreen from './src/modules/vendor/screens/WasteAnalyticsScreen';
 import StudentNavigator, { StudentTab } from './src/modules/student/StudentNavigator';
+import ManageRewardsScreen from './src/modules/sustainability/screens/ManageRewardsScreen';
+import { AdminIncidentReviewScreen } from './src/modules/food-safety';
 
 type Role = 'student' | 'vendor' | 'admin';
 type VendorTab = 'quick-drop' | 'inventory' | 'scan' | 'analytics' | 'profile';
+type StaffTab = VendorTab | 'rewards' | 'incidents'; // 'rewards' is admin-only (UC-SU08)
 
 interface TabConfig<K extends string> {
     key: K;
@@ -32,9 +35,17 @@ const VENDOR_TABS: TabConfig<VendorTab>[] = [
     { key: 'profile', label: 'Stall', activeIcon: 'storefront', inactiveIcon: 'storefront-outline' },
 ];
 
+// Admins see the vendor tabs plus the reward store manager (Sustainability module, UC-SU08).
+const ADMIN_TABS: TabConfig<StaffTab>[] = [
+    ...VENDOR_TABS,
+    { key: 'rewards', label: 'Rewards', activeIcon: 'gift', inactiveIcon: 'gift-outline' },
+    {key: 'incidents', label: 'Reports', activeIcon: 'shield-checkmark', inactiveIcon: 'shield-checkmark-outline'},
+];
+
 const STUDENT_TABS: TabConfig<StudentTab>[] = [
     { key: 'feed', label: 'Feed', activeIcon: 'fast-food', inactiveIcon: 'fast-food-outline' },
     { key: 'passes', label: 'Pass', activeIcon: 'ticket', inactiveIcon: 'ticket-outline' },
+    { key: 'impact', label: 'Impact', activeIcon: 'leaf', inactiveIcon: 'leaf-outline' },
     { key: 'profile', label: 'Profile', activeIcon: 'person-circle', inactiveIcon: 'person-circle-outline' },
 ];
 
@@ -84,7 +95,7 @@ export default function App() {
     const [session, setSession] = useState<Session | null>(null);
     const [role, setRole] = useState<Role | null>(null);
     const [roleLoading, setRoleLoading] = useState(false);
-    const [vendorTab, setVendorTab] = useState<VendorTab>('quick-drop');
+    const [vendorTab, setVendorTab] = useState<StaffTab>('quick-drop');
     const [studentTab, setStudentTab] = useState<StudentTab>('feed');
 
     useEffect(() => {
@@ -166,6 +177,8 @@ export default function App() {
                         {vendorTab === 'scan' && <QrScannerScreen />}
                         {vendorTab === 'analytics' && <WasteAnalyticsScreen />}
                         {vendorTab === 'profile' && <VendorProfileScreen />}
+                        {vendorTab === 'rewards' && role === 'admin' && <ManageRewardsScreen />}
+                        {vendorTab === 'incidents' && role === 'admin' && <AdminIncidentReviewScreen />}
                     </>
                 )}
             </View>
@@ -174,7 +187,11 @@ export default function App() {
             {isStudent ? (
                 <BottomTabBar tabs={STUDENT_TABS} activeTab={studentTab} onChange={setStudentTab} />
             ) : (
-                <BottomTabBar tabs={VENDOR_TABS} activeTab={vendorTab} onChange={setVendorTab} />
+                <BottomTabBar<StaffTab>
+                    tabs={role === 'admin' ? ADMIN_TABS : VENDOR_TABS}
+                    activeTab={vendorTab}
+                    onChange={setVendorTab}
+                />
             )}
         </SafeAreaView>
     );
