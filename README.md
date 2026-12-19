@@ -121,10 +121,10 @@ EcoBite/
 
 *Items gathered from the supervisor showcase to be discussed and scoped in our next group meetup:*
 
-* [ ] **Convenient Repeated Food Listing (Templates):** Streamline recurring surplus drops so vendors can reuse saved dish/batch templates even faster than manual entry.
-* [ ] **QR-Based Points Redemption:** Define and implement the end-to-end points redemption flow at the counter (e.g., generating a redeemable voucher QR code that vendors scan to verify).
-* [ ] **Graduated Demerit Point System for Upheld Complaints:** Instead of immediately suspending a stall after upheld quality reports, introduce a demerit point threshold before triggering suspension.
-* [ ] **Higher Visibility for Desasiswa Ranking:** Surface a Desasiswa leaderboard teaser/widget directly on the student front page (Feed) to encourage friendly competition and engagement.
+* [x] **Convenient Repeated Food Listing (Templates):** Streamline recurring surplus drops so vendors can reuse saved dish/batch templates even faster than manual entry. *Done in v1.1: Saved Templates in Quick Drop remember portions, price, pickup window and allergens; "⚡ Drop again" goes straight to the safety checklist. Run `supabase/migrations/vendor_templates.sql`.*
+* [x] **QR-Based Points Redemption:** Define and implement the end-to-end points redemption flow at the counter (e.g., generating a redeemable voucher QR code that vendors scan to verify). *Done in v1.1: students get a voucher QR after redeeming (and in History); vendors scan it in the Scan tab, and it can be used once. Run `supabase/migrations/reward_voucher_qr.sql`.*
+* [x] **Graduated Demerit Point System for Upheld Complaints:** Instead of immediately suspending a stall after upheld quality reports, introduce a demerit point threshold before triggering suspension. *Done in v1.1: upheld reports add 1–3 points by severity, warning at 3, suspension at 6, points expire after 90 days, admins can reinstate. Run `supabase/migrations/food_safety_demerits.sql`.*
+* [x] **Higher Visibility for Desasiswa Ranking:** Surface a Desasiswa leaderboard teaser/widget directly on the student front page (Feed) to encourage friendly competition and engagement. *Done in v1.1: Desasiswa Race card at the top of the Feed opens Impact → Ranks.*
 * [ ] **"Wow" Features Brainstorming:** Explore high-impact differentiators to elevate the final submission and demo.
 
 ---

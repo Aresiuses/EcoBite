@@ -39,6 +39,7 @@ export interface Redemption {
     redemption_code: string | null;
     status: string | null;
     created_at: string;
+    used_at?: string | null; // v1.1: set when a vendor scans the voucher
     reward_store: { title: string; category: string | null } | null;
 }
 
@@ -69,6 +70,17 @@ export interface LedgerEntry {
     subtitle: string;
     points: number;
     date: string;
+    voucher?: Voucher; // v1.1: spent entries carry their voucher so the QR can be re-opened
+}
+
+/** v1.1: a reward voucher the student shows at the counter as a QR code. */
+export interface Voucher {
+    code: string;
+    title: string;
+    status: 'issued' | 'used' | string;
+    usedAt?: string | null;
+    pointsSpent?: number;
+    newBalance?: number; // only right after redeeming
 }
 
 export type SustainabilityView = 'impact' | 'store' | 'history' | 'ranks';

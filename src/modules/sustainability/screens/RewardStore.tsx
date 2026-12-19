@@ -1,14 +1,16 @@
 // UC-SU04: Browse the redemption store
 // UC-SU05: Redeem points (atomic, via supabase.rpc('redeem_reward'))
 // UC-SU06: Check balance before redeeming (UI check here + server check inside the RPC)
+// v1.1: after redeeming, the student gets a voucher QR to show at the counter (VoucherQrModal).
 import React, { useCallback, useEffect, useState } from 'react';
 import {
-    View, Text, FlatList, StyleSheet, TouchableOpacity, RefreshControl, ActivityIndicator, Alert, Modal,
+    View, Text, FlatList, StyleSheet, TouchableOpacity, RefreshControl, ActivityIndicator, Alert,
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
 import { COLORS, REWARD_CATEGORY_ICON } from '../constants';
-import { RedeemResult, Reward } from '../types';
+import { RedeemResult, Reward, Voucher } from '../types';
+import VoucherQrModal from '../components/VoucherQrModal';
 
 interface Props {
     balance: number;
@@ -21,7 +23,7 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [redeemingId, setRedeemingId] = useState<number | null>(null);
-    const [receipt, setReceipt] = useState<RedeemResult | null>(null);
+    const [voucher, setVoucher] = useState<Voucher | null>(null);
 
     const load = useCallback(async () => {
         const { data, error } = await supabase
@@ -70,7 +72,14 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
             load();
             return;
         }
-        setReceipt(data as RedeemResult);
+        const result = data as RedeemResult;
+        setVoucher({
+            code: result.code,
+            title: result.reward_title,
+            status: 'issued',
+            pointsSpent: result.points_spent,
+            newBalance: result.new_balance,
+        });
         load();
         onRedeemed();
     }
@@ -166,27 +175,8 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
                 }}
             />
 
-            {/* Redemption receipt */}
-            <Modal visible={!!receipt} transparent animationType="fade" onRequestClose={() => setReceipt(null)}>
-                <View style={styles.backdrop}>
-                    <View style={styles.modal}>
-                        <Ionicons name="checkmark-circle" size={48} color={COLORS.green} />
-                        <Text style={styles.modalTitle}>Redeemed!</Text>
-                        <Text style={styles.modalSub}>{receipt?.reward_title}</Text>
-                        <View style={styles.codeBox}>
-                            <Text style={styles.codeLabel}>Show this code at the counter</Text>
-                            <Text style={styles.code}>{receipt?.code}</Text>
-                        </View>
-                        <Text style={styles.modalSub}>
-                            −{receipt?.points_spent} pts · New balance {receipt?.new_balance} pts
-                        </Text>
-                        <Text style={styles.modalHint}>You can find this code again under History.</Text>
-                        <TouchableOpacity style={styles.doneBtn} onPress={() => setReceipt(null)}>
-                            <Text style={styles.doneText}>Done</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            </Modal>
+            {/* Redemption voucher (QR to scan at the counter) */}
+            <VoucherQrModal voucher={voucher} onClose={() => setVoucher(null)} />
         </View>
     );
 }
@@ -226,21 +216,4 @@ const styles = StyleSheet.create({
     redeemBtnDisabled: { backgroundColor: COLORS.border },
     redeemText: { color: '#fff', fontWeight: '800', fontSize: 13 },
     redeemTextDisabled: { color: COLORS.muted },
-    backdrop: {
-        flex: 1, backgroundColor: 'rgba(15,23,42,0.5)', alignItems: 'center', justifyContent: 'center', padding: 24,
-    },
-    modal: { backgroundColor: '#fff', borderRadius: 18, padding: 22, alignItems: 'center', width: '100%', gap: 6 },
-    modalTitle: { fontSize: 20, fontWeight: '800', color: COLORS.text },
-    modalSub: { fontSize: 13, color: COLORS.muted, textAlign: 'center' },
-    codeBox: {
-        width: '100%', alignItems: 'center', borderWidth: 1, borderStyle: 'dashed', borderColor: COLORS.green,
-        backgroundColor: COLORS.greenLight, borderRadius: 12, paddingVertical: 14, marginVertical: 8,
-    },
-    codeLabel: { fontSize: 11, color: COLORS.greenDark },
-    code: { fontSize: 26, fontWeight: '800', letterSpacing: 2, color: COLORS.greenDark, marginTop: 4 },
-    modalHint: { fontSize: 11, color: COLORS.muted },
-    doneBtn: {
-        marginTop: 10, backgroundColor: COLORS.green, borderRadius: 10, paddingVertical: 11, width: '100%', alignItems: 'center',
-    },
-    doneText: { color: '#fff', fontWeight: '800' },
 });

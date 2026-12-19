@@ -10,3 +10,5 @@ export { findDietaryMismatches } from './utils/allergens';
 export { isExpired, formatTimeLeft, markExpiredListings } from './utils/expiry';
 export { MAX_SAFE_HOURS, latestSafeExpiry, validateExpiry, foodTypeFromCategory } from './utils/foodTypes';
 export type { FoodType } from './utils/foodTypes';
+export { default as DemeritStatusCard, useDemeritStatus } from './components/DemeritStatusCard';
+export type { DemeritStatus } from './components/DemeritStatusCard';

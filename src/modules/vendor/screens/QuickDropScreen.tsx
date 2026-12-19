@@ -6,7 +6,9 @@ import {
 import { supabase } from '../../../lib/supabase';
 import { Vendor, MenuPreset } from '../../../types/database';
 import SafetyChecklistModal from '../components/SafetyChecklistModal';
-import { validateExpiry, foodTypeFromCategory } from '../../food-safety';
+import {
+    validateExpiry, foodTypeFromCategory, DemeritStatusCard, useDemeritStatus,
+} from '../../food-safety';
 
 const FOOD_CATEGORIES: MenuPreset['food_category'][] = [
     'rice', 'chicken', 'vegetables', 'noodles', 'beverages', 'other'
@@ -14,6 +16,20 @@ const FOOD_CATEGORIES: MenuPreset['food_category'][] = [
 
 const ALLERGEN_OPTIONS = ['Nuts', 'Seafood', 'Gluten', 'Dairy', 'Eggs', 'Soy'];
 const EXPIRY_WINDOWS_MIN = [30, 45, 60, 90];
+
+// v1.1: most-used templates first, then most recently used, then A–Z.
+function sortTemplates(list: MenuPreset[]): MenuPreset[] {
+    return [...list].sort((a, b) =>
+        (b.use_count ?? 0) - (a.use_count ?? 0)
+        || new Date(b.last_used_at ?? 0).getTime() - new Date(a.last_used_at ?? 0).getTime()
+        || a.item_name.localeCompare(b.item_name)
+    );
+}
+
+function nearestWindow(minutes: number | null | undefined): number {
+    if (!minutes) return 45;
+    return EXPIRY_WINDOWS_MIN.reduce((best, m) => (Math.abs(m - minutes) < Math.abs(best - minutes) ? m : best));
+}
 
 export default function QuickDropScreen() {
     const [loading, setLoading] = useState(true);
@@ -33,6 +49,13 @@ export default function QuickDropScreen() {
 
     // Safety Modal Gate
     const [showSafetyModal, setShowSafetyModal] = useState(false);
+
+    // v1.1 templates
+    const [activeTemplateId, setActiveTemplateId] = useState<string | null>(null);
+    const [savingTemplate, setSavingTemplate] = useState(false);
+
+    // v1.1 demerit status (food-safety module)
+    const { status: demeritStatus } = useDemeritStatus();
 
     useEffect(() => {
         loadVendorAndPresets();
@@ -58,11 +81,12 @@ export default function QuickDropScreen() {
                 .from('menu_presets')
                 .select('*')
                 .eq('vendor_id', vendorData.id);
-            if (presetData) setPresets(presetData);
+            if (presetData) setPresets(sortTemplates(presetData));
         }
         setLoading(false);
     }
 
+    // Fills the whole form from a template: dish, category, weight, price, portions, window, allergens.
     function applyPreset(preset: MenuPreset) {
         setItemName(preset.item_name);
         setFoodCategory(preset.food_category);
@@ -70,6 +94,80 @@ export default function QuickDropScreen() {
         setPrice(Number(preset.default_price).toFixed(2));
         setIsFree(Number(preset.default_price) === 0);
         setSelectedAllergens(preset.allergens || []);
+        if (preset.default_portions) setPortions(preset.default_portions);
+        setExpiryMinutes(nearestWindow(preset.default_expiry_minutes));
+        setActiveTemplateId(preset.id);
+    }
+
+    // v1.1 "Drop again": fill from the template and go straight to the safety checklist.
+    function dropFromTemplate(preset: MenuPreset) {
+        applyPreset(preset);
+        handlePrePublishCheck(preset.item_name);
+    }
+
+    function findTemplateByName(name: string): MenuPreset | undefined {
+        const key = name.trim().toLowerCase();
+        return presets.find((p) => p.item_name.trim().toLowerCase() === key);
+    }
+
+    // Saves the current form as a template (updates the template with the same dish name if there is one).
+    async function saveAsTemplate() {
+        if (!vendor) {
+            Alert.alert('Profile Required', 'Please complete your Stall Profile first.');
+            return;
+        }
+        if (!itemName.trim()) {
+            Alert.alert('Missing Dish Name', 'Enter a dish name before saving a template.');
+            return;
+        }
+        setSavingTemplate(true);
+        const payload = {
+            vendor_id: vendor.id,
+            item_name: itemName.trim(),
+            food_category: foodCategory,
+            default_weight_kg: parseFloat(weightKg) || 0.35,
+            default_price: isFree ? 0 : (parseFloat(price) || 0),
+            default_portions: portions,
+            default_expiry_minutes: expiryMinutes,
+            allergens: selectedAllergens,
+            dietary_tags: vendor.halal_certified ? ['Halal'] : [],
+        };
+        const existing = findTemplateByName(itemName);
+        const { data, error } = existing
+            ? await supabase.from('menu_presets').update(payload).eq('id', existing.id).select().single()
+            : await supabase.from('menu_presets').insert(payload).select().single();
+        setSavingTemplate(false);
+
+        if (error) {
+            Alert.alert('Could Not Save Template', error.message);
+            return;
+        }
+        const saved = data as MenuPreset;
+        setPresets((prev) => sortTemplates([...prev.filter((p) => p.id !== saved.id), saved]));
+        setActiveTemplateId(saved.id);
+        Alert.alert(
+            existing ? 'Template Updated' : 'Template Saved',
+            `Next time, tap "${saved.item_name}" under Saved Templates to drop it again in seconds.`
+        );
+    }
+
+    function confirmDeleteTemplate(preset: MenuPreset) {
+        Alert.alert('Delete template?', `"${preset.item_name}" will be removed from your saved templates.`, [
+            { text: 'Cancel', style: 'cancel' },
+            {
+                text: 'Delete',
+                style: 'destructive',
+                onPress: async () => {
+                    const { error } = await supabase.from('menu_presets').delete().eq('id', preset.id);
+                    if (error) {
+                        Alert.alert('Could Not Delete', error.message);
+                        return;
+                    }
+                    setPresets((prev) => prev.filter((p) => p.id !== preset.id));
+                    if (activeTemplateId === preset.id) setActiveTemplateId(null);
+                },
+            },
+        ]);
     }
 
     function toggleAllergen(allergen: string) {
@@ -78,7 +176,8 @@ export default function QuickDropScreen() {
         );
     }
 
-    function handlePrePublishCheck() {
+    function handlePrePublishCheck(nameOverride?: string) {
+        const name = nameOverride ?? itemName;
         if (!vendor) {
             Alert.alert('Profile Required', 'Please complete your Stall Profile first.');
             return;
@@ -87,8 +186,8 @@ export default function QuickDropScreen() {
             Alert.alert('Account Suspended', 'Your stall is temporarily suspended pending a food safety review.');
             return;
         }
-        if (!itemName.trim()) {
-            Alert.alert('Missing Dish Name', 'Enter a dish name or tap a Menu Preset.');
+        if (!name.trim()) {
+            Alert.alert('Missing Dish Name', 'Enter a dish name or tap a Saved Template.');
             return;
         }
         if (portions <= 0) {
@@ -108,6 +207,7 @@ export default function QuickDropScreen() {
 
         const expiryError = validateExpiry(new Date(expiresAt), foodTypeFromCategory(foodCategory));
         if (expiryError) {
+            setPublishing(false);
             Alert.alert('Unsafe Pickup Window', expiryError);
             return;
         }
@@ -131,14 +231,40 @@ export default function QuickDropScreen() {
 
         if (error) {
             Alert.alert('Publish Failed', error.message);
-        } else {
-            Alert.alert(
-                'Surplus Drop Live!',
-                `${portions}x ${itemName} published for ${expiryMinutes} mins. Nearby students have been notified.`
-            );
-            setItemName('');
-            setPortions(5);
+            return;
         }
+
+        // v1.1: count template usage so favourites float to the front
+        const usedTemplate = findTemplateByName(itemName);
+        if (usedTemplate) {
+            supabase.rpc('mark_template_used', { p_template_id: String(usedTemplate.id) }).then(({ error: e }) => {
+                if (e) console.warn('[vendor] mark_template_used failed:', e.message);
+            });
+            setPresets((prev) => sortTemplates(prev.map((p) =>
+                p.id === usedTemplate.id
+                    ? { ...p, use_count: (p.use_count ?? 0) + 1, last_used_at: new Date().toISOString() }
+                    : p
+            )));
+        }
+
+        const message = `${portions}x ${itemName} published for ${expiryMinutes} mins. Nearby students have been notified.`;
+        if (usedTemplate) {
+            Alert.alert('Surplus Drop Live!', message);
+        } else {
+            // Offer to keep this batch as a template for next time (form is kept until they choose).
+            Alert.alert('Surplus Drop Live!', `${message}\n\nSave this batch as a template for next time?`, [
+                { text: 'Not Now', style: 'cancel', onPress: resetForm },
+                { text: 'Save Template', onPress: async () => { await saveAsTemplate(); resetForm(); } },
+            ]);
+            return;
+        }
+        resetForm();
+    }
+
+    function resetForm() {
+        setItemName('');
+        setPortions(5);
+        setActiveTemplateId(null);
     }
 
     if (loading) return <ActivityIndicator style={{ flex: 1 }} size="large" color="#16a34a" />;
@@ -147,19 +273,52 @@ export default function QuickDropScreen() {
         <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
             <Text style={styles.header}>Quick Drop Surplus</Text>
 
-            {/* 1-Tap Presets */}
-            {presets.length > 0 && (
+            {/* v1.1: demerit points / suspension notice (renders nothing for a clean record) */}
+            <DemeritStatusCard status={demeritStatus} />
+
+            {/* v1.1 Saved Templates: tap to fill, "Drop again" to go straight to the safety check */}
+            {presets.length > 0 ? (
                 <>
-                    <Text style={styles.label}>1-Tap Menu Presets</Text>
+                    <Text style={styles.label}>Saved Templates</Text>
+                    <Text style={styles.hint}>Tap to fill the form · Drop again ⚡ to publish in 2 taps · Hold to delete</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 10 }}>
-                        {presets.map((p) => (
-                            <TouchableOpacity key={p.id} style={styles.presetChip} onPress={() => applyPreset(p)}>
-                                <Text style={styles.presetChipTitle}>{p.item_name}</Text>
-                                <Text style={styles.presetChipSub}>RM {Number(p.default_price).toFixed(2)}</Text>
-                            </TouchableOpacity>
-                        ))}
+                        {presets.map((p) => {
+                            const active = activeTemplateId === p.id;
+                            const isFreeTpl = Number(p.default_price) === 0;
+                            return (
+                                <TouchableOpacity
+                                    key={p.id}
+                                    style={[styles.presetChip, active && styles.presetChipActive]}
+                                    onPress={() => applyPreset(p)}
+                                    onLongPress={() => confirmDeleteTemplate(p)}
+                                    delayLongPress={450}
+                                >
+                                    <Text style={styles.presetChipTitle} numberOfLines={1}>{p.item_name}</Text>
+                                    <Text style={styles.presetChipSub}>
+                                        {p.default_portions ?? 5}x · {isFreeTpl ? 'Free' : `RM ${Number(p.default_price).toFixed(2)}`}
+                                        {' · '}{nearestWindow(p.default_expiry_minutes)}m
+                                    </Text>
+                                    {(p.use_count ?? 0) > 0 && (
+                                        <Text style={styles.presetChipUses}>Used {p.use_count}x</Text>
+                                    )}
+                                    <TouchableOpacity
+                                        style={styles.dropAgainBtn}
+                                        onPress={() => dropFromTemplate(p)}
+                                        disabled={publishing}
+                                    >
+                                        <Text style={styles.dropAgainText}>⚡ Drop again</Text>
+                                    </TouchableOpacity>
+                                </TouchableOpacity>
+                            );
+                        })}
                     </ScrollView>
                 </>
+            ) : (
+                <View style={styles.emptyTemplates}>
+                    <Text style={styles.emptyTemplatesText}>
+                        Tip: fill in a dish you drop often, then tap "Save as Template" to reuse it next time in 2 taps.
+                    </Text>
+                </View>
             )}
 
             <Text style={styles.label}>Food Item Name</Text>
@@ -167,7 +326,10 @@ export default function QuickDropScreen() {
                 style={styles.input}
                 placeholder="e.g., Nasi Lemak Ayam Berempah"
                 value={itemName}
-                onChangeText={setItemName}
+                onChangeText={(t) => {
+                    setItemName(t);
+                    if (activeTemplateId) setActiveTemplateId(null);
+                }}
             />
 
             {/* Category & Weight (For Module 3 CO2e Calculator) */}
@@ -266,8 +428,22 @@ export default function QuickDropScreen() {
             </View>
 
             <TouchableOpacity
+                style={[styles.templateBtn, savingTemplate && { opacity: 0.6 }]}
+                onPress={saveAsTemplate}
+                disabled={savingTemplate}
+            >
+                <Text style={styles.templateBtnText}>
+                    {savingTemplate
+                        ? 'Saving…'
+                        : itemName.trim() && findTemplateByName(itemName)
+                            ? '↻ Update Saved Template'
+                            : '☆ Save as Template'}
+                </Text>
+            </TouchableOpacity>
+
+            <TouchableOpacity
                 style={styles.publishBtn}
-                onPress={handlePrePublishCheck}
+                onPress={() => handlePrePublishCheck()}
                 disabled={publishing}
             >
                 <Text style={styles.publishBtnText}>
@@ -291,9 +467,18 @@ const styles = StyleSheet.create({
     label: { fontSize: 14, fontWeight: '600', color: '#334155', marginBottom: 6, marginTop: 12 },
     input: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, padding: 12, fontSize: 15 },
     inputDisabled: { backgroundColor: '#e2e8f0', color: '#64748b' },
-    presetChip: { backgroundColor: '#dcfce7', borderWidth: 1, borderColor: '#86efac', padding: 10, borderRadius: 10, marginRight: 8 },
+    hint: { fontSize: 11, color: '#64748b', marginBottom: 8, marginTop: -2 },
+    presetChip: { backgroundColor: '#dcfce7', borderWidth: 1, borderColor: '#86efac', padding: 10, borderRadius: 10, marginRight: 8, width: 160 },
+    presetChipActive: { borderColor: '#16a34a', borderWidth: 2 },
     presetChipTitle: { fontWeight: '700', color: '#14532d', fontSize: 13 },
     presetChipSub: { fontSize: 12, color: '#166534', marginTop: 2 },
+    presetChipUses: { fontSize: 10, color: '#15803d', marginTop: 2, fontWeight: '600' },
+    dropAgainBtn: { marginTop: 8, backgroundColor: '#16a34a', borderRadius: 8, paddingVertical: 6, alignItems: 'center' },
+    dropAgainText: { color: '#fff', fontWeight: '800', fontSize: 12 },
+    emptyTemplates: { backgroundColor: '#f1f5f9', borderRadius: 10, padding: 10, marginTop: 4 },
+    emptyTemplatesText: { fontSize: 12, color: '#475569' },
+    templateBtn: { borderWidth: 1, borderColor: '#16a34a', backgroundColor: '#fff', padding: 13, borderRadius: 10, alignItems: 'center', marginTop: 24 },
+    templateBtnText: { color: '#16a34a', fontWeight: '700', fontSize: 14 },
     chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
     chip: { paddingVertical: 7, paddingHorizontal: 12, borderRadius: 16, backgroundColor: '#e2e8f0' },
     chipActive: { backgroundColor: '#16a34a' },
@@ -308,6 +493,6 @@ const styles = StyleSheet.create({
     freeToggle: { paddingVertical: 13, paddingHorizontal: 14, borderRadius: 8, borderWidth: 1, borderColor: '#16a34a', backgroundColor: '#fff' },
     freeToggleActive: { backgroundColor: '#16a34a' },
     freeToggleText: { fontWeight: '700', color: '#16a34a', fontSize: 13 },
-    publishBtn: { backgroundColor: '#16a34a', padding: 15, borderRadius: 10, alignItems: 'center', marginTop: 24 },
+    publishBtn: { backgroundColor: '#16a34a', padding: 15, borderRadius: 10, alignItems: 'center', marginTop: 12 },
     publishBtnText: { color: '#fff', fontWeight: '700', fontSize: 16 },
 });

@@ -16,6 +16,7 @@ interface Props {
     ecoPoints: number;
     desasiswa: string | null;
     onProfileChanged: () => void; // re-load profiles row so eco_points updates everywhere
+    initialView?: SustainabilityView; // v1.1: lets the Feed teaser open straight on "Ranks"
 }
 
 const VIEWS: { key: SustainabilityView; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
@@ -25,8 +26,10 @@ const VIEWS: { key: SustainabilityView; label: string; icon: keyof typeof Ionico
     { key: 'ranks', label: 'Ranks', icon: 'trophy-outline' },
 ];
 
-export default function SustainabilityNavigator({ studentId, ecoPoints, desasiswa, onProfileChanged }: Props) {
-    const [view, setView] = useState<SustainabilityView>('impact');
+export default function SustainabilityNavigator({
+    studentId, ecoPoints, desasiswa, onProfileChanged, initialView = 'impact',
+}: Props) {
+    const [view, setView] = useState<SustainabilityView>(initialView);
     const [refreshKey, setRefreshKey] = useState(0);
 
     const onRedeemed = useCallback(() => {

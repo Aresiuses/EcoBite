@@ -169,7 +169,7 @@ export default function App() {
             {/* Main Screen Content */}
             <View style={{ flex: 1 }}>
                 {isStudent ? (
-                    <StudentNavigator tab={studentTab} />
+                    <StudentNavigator tab={studentTab} onTabChange={setStudentTab} />
                 ) : (
                     <>
                         {vendorTab === 'quick-drop' && <QuickDropScreen />}

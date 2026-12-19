@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
     View, Text, TouchableOpacity, StyleSheet, Alert,
     Switch, TextInput, ActivityIndicator, Modal, ScrollView
@@ -6,6 +6,25 @@ import {
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { supabase } from '../../../lib/supabase';
 import { Vendor } from '../../../types/database';
+import { parseVoucherCode } from '../../sustainability/constants';
+
+// v1.1: reward vouchers (QR-based points redemption)
+interface VoucherPreview {
+    code: string;
+    title: string;
+    category: string | null;
+    status: string;
+    used_at: string | null;
+    issued_at: string | null;
+    reward_stall: string | null;
+    valid_here: boolean;
+}
+
+interface VoucherReceipt {
+    code: string;
+    title: string;
+    used_at: string;
+}
 
 interface ClaimReceipt {
     item_name: string;
@@ -26,6 +45,14 @@ export default function QrScannerScreen() {
     const [verifying, setVerifying] = useState(false);
     const [receipt, setReceipt] = useState<ClaimReceipt | null>(null);
 
+    // Reward voucher state (v1.1)
+    const [voucher, setVoucher] = useState<VoucherPreview | null>(null);
+    const [lookingUpVoucher, setLookingUpVoucher] = useState(false);
+    const [acceptingVoucher, setAcceptingVoucher] = useState(false);
+    const [voucherReceipt, setVoucherReceipt] = useState<VoucherReceipt | null>(null);
+    const lastScanRef = useRef<{ data: string; at: number } | null>(null);
+    const busy = !!scannedToken || verifying || !!receipt || !!voucher || lookingUpVoucher || !!voucherReceipt;
+
     useEffect(() => {
         fetchVendor();
     }, []);
@@ -45,8 +72,51 @@ export default function QrScannerScreen() {
     }
 
     function handleBarcodeScanned({ data }: { data: string }) {
-        if (scannedToken || verifying || receipt) return;
-        setScannedToken(data.trim());
+        if (busy) return;
+        // The camera fires many times per second: ignore the same code for 4s (e.g. while an error alert is open).
+        const now = Date.now();
+        if (lastScanRef.current && lastScanRef.current.data === data && now - lastScanRef.current.at < 4000) return;
+        lastScanRef.current = { data, at: now };
+        routeCode(data);
+    }
+
+    // A scanned/typed code is either a reward voucher (EB-XXXXXX) or a meal pickup pass token.
+    function routeCode(raw: string) {
+        const voucherCode = parseVoucherCode(raw);
+        if (voucherCode) {
+            lookupVoucher(voucherCode);
+        } else {
+            setScannedToken(raw.trim());
+        }
+    }
+
+    async function lookupVoucher(code: string) {
+        if (!vendor) {
+            Alert.alert('Profile Required', 'Please set up your Stall Profile before accepting vouchers.');
+            return;
+        }
+        setLookingUpVoucher(true);
+        const { data, error } = await supabase.rpc('lookup_reward_voucher', { p_code: code });
+        setLookingUpVoucher(false);
+        if (error) {
+            Alert.alert('Voucher Not Found', error.message);
+            return;
+        }
+        setVoucher(data as VoucherPreview);
+        setManualToken('');
+    }
+
+    async function acceptVoucher() {
+        if (!voucher) return;
+        setAcceptingVoucher(true);
+        const { data, error } = await supabase.rpc('use_reward_voucher', { p_code: voucher.code });
+        setAcceptingVoucher(false);
+        if (error) {
+            Alert.alert('Could Not Accept Voucher', error.message, [{ text: 'OK', onPress: () => setVoucher(null) }]);
+            return;
+        }
+        setVoucher(null);
+        setVoucherReceipt(data as VoucherReceipt);
     }
 
     async function handleConfirmClaim(tokenToVerify: string) {
@@ -100,7 +170,8 @@ export default function QrScannerScreen() {
         <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
             <Text style={styles.header}>Scan Student QR Pass</Text>
             <Text style={styles.subtext}>
-                Point your camera at the student's reservation QR code to verify pickup and award eco-points.
+                Point your camera at the student's reservation QR code to verify pickup and award eco-points,
+                or at a reward voucher QR to accept it.
             </Text>
 
             {/* Camera Viewport */}
@@ -120,12 +191,16 @@ export default function QrScannerScreen() {
                         style={styles.camera}
                         facing="back"
                         barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                        onBarcodeScanned={scannedToken ? undefined : handleBarcodeScanned}
+                        onBarcodeScanned={busy ? undefined : handleBarcodeScanned}
                     />
                     <View style={styles.scanFrameOverlay}>
                         <View style={styles.scanBox} />
                         <Text style={styles.scanHint}>
-                            {scannedToken ? 'QR Code Captured!' : 'Align QR code inside the frame'}
+                            {lookingUpVoucher
+                                ? 'Checking voucher…'
+                                : busy
+                                    ? 'QR Code Captured!'
+                                    : 'Align QR code inside the frame'}
                         </Text>
                     </View>
                 </View>
@@ -133,20 +208,22 @@ export default function QrScannerScreen() {
 
             {/* Manual Token Entry (Useful for testing before Student UI is built) */}
             <View style={styles.manualCard}>
-                <Text style={styles.manualTitle}>Manual Token Verification (Testing / Fallback)</Text>
+                <Text style={styles.manualTitle}>Manual Entry (Pickup Token or Voucher Code)</Text>
                 <TextInput
                     style={styles.input}
-                    placeholder="Paste qr_token from reservations table..."
+                    placeholder="Pickup qr_token, or voucher code e.g. EB-1A2B3C"
                     autoCapitalize="none"
                     value={manualToken}
                     onChangeText={setManualToken}
                 />
                 <TouchableOpacity
-                    style={[styles.secondaryBtn, !manualToken.trim() && { opacity: 0.5 }]}
-                    disabled={!manualToken.trim()}
-                    onPress={() => setScannedToken(manualToken.trim())}
+                    style={[styles.secondaryBtn, (!manualToken.trim() || lookingUpVoucher) && { opacity: 0.5 }]}
+                    disabled={!manualToken.trim() || lookingUpVoucher}
+                    onPress={() => routeCode(manualToken)}
                 >
-                    <Text style={styles.secondaryBtnText}>Verify Token Manually</Text>
+                    <Text style={styles.secondaryBtnText}>
+                        {lookingUpVoucher ? 'Checking…' : 'Verify Manually'}
+                    </Text>
                 </TouchableOpacity>
             </View>
 
@@ -239,6 +316,99 @@ export default function QrScannerScreen() {
                     </View>
                 </View>
             </Modal>
+            {/* Reward Voucher Check (v1.1) */}
+            <Modal
+                visible={voucher !== null}
+                transparent
+                animationType="slide"
+                onRequestClose={() => setVoucher(null)}
+            >
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalCard}>
+                        <Text style={styles.voucherBadge}>REWARD VOUCHER</Text>
+                        <Text style={styles.modalTitle}>{voucher?.title}</Text>
+                        <Text style={styles.tokenPreview}>Code: {voucher?.code}</Text>
+
+                        {voucher && voucher.status === 'used' ? (
+                            <View style={[styles.voucherStatus, styles.voucherStatusBad]}>
+                                <Text style={styles.voucherStatusTitleBad}>Already used</Text>
+                                <Text style={styles.voucherStatusSub}>
+                                    This voucher was accepted
+                                    {voucher.used_at ? ` on ${new Date(voucher.used_at).toLocaleString()}` : ''}. Do not hand
+                                    over the reward again.
+                                </Text>
+                            </View>
+                        ) : voucher && !voucher.valid_here ? (
+                            <View style={[styles.voucherStatus, styles.voucherStatusBad]}>
+                                <Text style={styles.voucherStatusTitleBad}>Not valid at your stall</Text>
+                                <Text style={styles.voucherStatusSub}>
+                                    This reward can only be used at {voucher.reward_stall ?? 'the stall that offered it'}.
+                                </Text>
+                            </View>
+                        ) : (
+                            <View style={[styles.voucherStatus, styles.voucherStatusOk]}>
+                                <Text style={styles.voucherStatusTitleOk}>Valid · not used yet</Text>
+                                <Text style={styles.voucherStatusSub}>
+                                    Hand over the reward, then tap Accept. The voucher can only be used once.
+                                </Text>
+                            </View>
+                        )}
+
+                        <View style={styles.modalBtnRow}>
+                            <TouchableOpacity
+                                style={styles.cancelBtn}
+                                disabled={acceptingVoucher}
+                                onPress={() => setVoucher(null)}
+                            >
+                                <Text style={styles.cancelText}>
+                                    {voucher && (voucher.status === 'used' || !voucher.valid_here) ? 'Close' : 'Cancel'}
+                                </Text>
+                            </TouchableOpacity>
+
+                            {voucher && voucher.status !== 'used' && voucher.valid_here && (
+                                <TouchableOpacity
+                                    style={styles.confirmBtn}
+                                    disabled={acceptingVoucher}
+                                    onPress={acceptVoucher}
+                                >
+                                    {acceptingVoucher ? (
+                                        <ActivityIndicator color="#fff" />
+                                    ) : (
+                                        <Text style={styles.confirmText}>Accept Voucher</Text>
+                                    )}
+                                </TouchableOpacity>
+                            )}
+                        </View>
+                    </View>
+                </View>
+            </Modal>
+
+            {/* Voucher Accepted Receipt (v1.1) */}
+            <Modal
+                visible={voucherReceipt !== null}
+                transparent
+                animationType="fade"
+                onRequestClose={() => setVoucherReceipt(null)}
+            >
+                <View style={styles.modalOverlay}>
+                    <View style={styles.modalCard}>
+                        <Text style={styles.successBadge}>✓ VOUCHER ACCEPTED</Text>
+                        <Text style={styles.modalTitle}>{voucherReceipt?.title}</Text>
+                        <View style={styles.receiptBox}>
+                            <Text style={styles.receiptLine}>
+                                <Text style={styles.bold}>Code:</Text> {voucherReceipt?.code}
+                            </Text>
+                            <Text style={styles.receiptLine}>
+                                <Text style={styles.bold}>Accepted:</Text>{' '}
+                                {voucherReceipt ? new Date(voucherReceipt.used_at).toLocaleString() : ''}
+                            </Text>
+                        </View>
+                        <TouchableOpacity style={styles.primaryBtn} onPress={() => setVoucherReceipt(null)}>
+                            <Text style={styles.primaryBtnText}>Scan Next</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            </Modal>
         </ScrollView>
     );
 }
@@ -279,4 +449,11 @@ const styles = StyleSheet.create({
     receiptBox: { backgroundColor: '#f8fafc', padding: 14, borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0', marginVertical: 14, gap: 6 },
     receiptLine: { fontSize: 14, color: '#1e293b' },
     bold: { fontWeight: '700' },
+    voucherBadge: { fontSize: 11, fontWeight: '800', color: '#b45309', letterSpacing: 0.6, marginBottom: 4 },
+    voucherStatus: { borderRadius: 10, padding: 12, marginBottom: 16, borderWidth: 1 },
+    voucherStatusOk: { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' },
+    voucherStatusBad: { backgroundColor: '#fef2f2', borderColor: '#fecaca' },
+    voucherStatusTitleOk: { fontSize: 14, fontWeight: '800', color: '#15803d' },
+    voucherStatusTitleBad: { fontSize: 14, fontWeight: '800', color: '#dc2626' },
+    voucherStatusSub: { fontSize: 12, color: '#334155', marginTop: 2 },
 });

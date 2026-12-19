@@ -1,5 +1,6 @@
 // UC-SU03: Points balance and history
 // One ledger: points earned from every verified claim + points spent on rewards (with voucher codes).
+// v1.1: tap a redeemed reward to open its voucher QR again (VoucherQrModal).
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     View, Text, FlatList, StyleSheet, TouchableOpacity, RefreshControl, ActivityIndicator,
@@ -7,7 +8,8 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
 import { COLORS } from '../constants';
-import { LedgerEntry, Redemption } from '../types';
+import { LedgerEntry, Redemption, Voucher } from '../types';
+import VoucherQrModal from '../components/VoucherQrModal';
 
 interface Props {
     studentId: string;
@@ -41,6 +43,7 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
     const [refreshing, setRefreshing] = useState(false);
     const [filter, setFilter] = useState<Filter>('all');
     const [errorText, setErrorText] = useState<string | null>(null);
+    const [openVoucher, setOpenVoucher] = useState<Voucher | null>(null);
 
     const load = useCallback(async () => {
         const [claimsRes, redemptionsRes] = await Promise.all([
@@ -73,9 +76,20 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
             id: `r-${r.id}`,
             kind: 'spent',
             title: r.reward_store?.title ?? 'Reward',
-            subtitle: r.redemption_code ? `Code ${r.redemption_code}${r.status === 'used' ? ' · used' : ''}` : 'Redeemed',
+            subtitle: r.redemption_code
+                ? `Code ${r.redemption_code} · ${r.status === 'used' ? 'used' : 'tap to show QR'}`
+                : 'Redeemed',
             points: Number(r.points_spent ?? r.points_used ?? 0),
             date: r.created_at,
+            voucher: r.redemption_code
+                ? {
+                    code: r.redemption_code,
+                    title: r.reward_store?.title ?? 'Reward',
+                    status: r.status ?? 'issued',
+                    usedAt: r.used_at ?? null,
+                    pointsSpent: Number(r.points_spent ?? r.points_used ?? 0),
+                }
+                : undefined,
         }));
 
         setEntries([...earned, ...spent].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
@@ -104,6 +118,7 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
     }
 
     return (
+        <>
         <FlatList
             style={styles.container}
             data={shown}
@@ -154,8 +169,15 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
             }
             renderItem={({ item }) => {
                 const earned = item.kind === 'earned';
+                const voucher = item.voucher;
+                const usable = !!voucher && voucher.status !== 'used';
                 return (
-                    <View style={styles.row}>
+                    <TouchableOpacity
+                        style={styles.row}
+                        activeOpacity={voucher ? 0.7 : 1}
+                        disabled={!voucher}
+                        onPress={() => voucher && setOpenVoucher(voucher)}
+                    >
                         <View style={[styles.rowIcon, { backgroundColor: earned ? COLORS.greenLight : COLORS.redLight }]}>
                             <Ionicons
                                 name={earned ? 'leaf-outline' : 'gift-outline'}
@@ -168,13 +190,18 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
                             <Text style={styles.rowSub} numberOfLines={1}>{item.subtitle}</Text>
                             <Text style={styles.rowDate}>{formatDate(item.date)}</Text>
                         </View>
-                        <Text style={[styles.rowPoints, { color: earned ? COLORS.green : COLORS.red }]}>
-                            {earned ? '+' : '−'}{item.points}
-                        </Text>
-                    </View>
+                        <View style={{ alignItems: 'flex-end', gap: 2 }}>
+                            <Text style={[styles.rowPoints, { color: earned ? COLORS.green : COLORS.red }]}>
+                                {earned ? '+' : '−'}{item.points}
+                            </Text>
+                            {usable && <Ionicons name="qr-code-outline" size={16} color={COLORS.greenDark} />}
+                        </View>
+                    </TouchableOpacity>
                 );
             }}
         />
+        <VoucherQrModal voucher={openVoucher} onClose={() => setOpenVoucher(null)} onUsed={load} />
+        </>
     );
 }
 

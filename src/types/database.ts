@@ -18,6 +18,11 @@ export interface MenuPreset {
     default_price: number;
     dietary_tags: string[];
     allergens: string[];
+    // v1.1 drop templates (supabase/migrations/vendor_templates.sql)
+    default_portions?: number | null;
+    default_expiry_minutes?: number | null;
+    use_count?: number | null;
+    last_used_at?: string | null;
 }
 
 export interface SurplusListing {

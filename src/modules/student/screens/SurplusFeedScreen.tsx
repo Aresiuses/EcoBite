@@ -21,15 +21,17 @@ import {
 import {
     useListingExpiry,  CountdownBadge,  safeReserve,  AllergenWarningModal,
 } from '../../food-safety';
+import DesasiswaTeaser from '../../sustainability/components/DesasiswaTeaser';
 
 const LISTING_SELECT = '*, vendors(stall_name, campus_hub, halal_certified)';
 
 interface Props {
     profile: StudentProfile | null;
     onReserved: () => void; // lets the navigator refresh "My Passes"
+    onOpenRanks?: () => void; // v1.1: Desasiswa teaser -> Impact > Ranks
 }
 
-export default function SurplusFeedScreen({ profile, onReserved }: Props) {
+export default function SurplusFeedScreen({ profile, onReserved, onOpenRanks }: Props) {
     const [listings, setListings] = useState<FeedListing[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -37,6 +39,7 @@ export default function SurplusFeedScreen({ profile, onReserved }: Props) {
     const [pass, setPass] = useState<QrPass | null>(null);
     const [alertListing, setAlertListing] = useState<FeedListing | null>(null);
     const [, setTick] = useState(0); // re-render every 30s so countdowns + auto-expiry stay fresh
+    const [teaserKey, setTeaserKey] = useState(0); // re-load the Desasiswa teaser on pull-to-refresh
 
     // Search + filters
     const [search, setSearch] = useState('');
@@ -311,9 +314,19 @@ export default function SurplusFeedScreen({ profile, onReserved }: Props) {
                             refreshing={refreshing}
                             onRefresh={() => {
                                 setRefreshing(true);
+                                setTeaserKey((k) => k + 1);
                                 fetchListings();
                             }}
                         />
+                    }
+                    ListHeaderComponent={
+                        onOpenRanks ? (
+                            <DesasiswaTeaser
+                                myDesasiswa={profile?.desasiswa ?? null}
+                                refreshKey={teaserKey}
+                                onPress={onOpenRanks}
+                            />
+                        ) : undefined
                     }
                     ListEmptyComponent={
                         <View style={styles.empty}>

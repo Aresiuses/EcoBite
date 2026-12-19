@@ -43,3 +43,26 @@ export const REWARD_CATEGORY_ICON: Record<string, string> = {
     merch: 'gift-outline',
     other: 'star-outline',
 };
+
+/**
+ * v1.1 QR redemption: what a reward voucher QR contains, e.g. "ECOBITE-REWARD:EB-1A2B3C".
+ * The vendor scanner (vendor/screens/QrScannerScreen.tsx) uses this prefix to tell a
+ * reward voucher apart from a meal pickup pass.
+ */
+export const VOUCHER_QR_PREFIX = 'ECOBITE-REWARD:';
+
+/** Voucher codes made by redeem_reward(): "EB-" + 6 hex characters. */
+export const VOUCHER_CODE_PATTERN = /^EB-[0-9A-F]{6}$/i;
+
+export function voucherQrValue(code: string): string {
+    return `${VOUCHER_QR_PREFIX}${code}`;
+}
+
+/** Returns the voucher code if the scanned/typed text is a reward voucher, else null. */
+export function parseVoucherCode(raw: string): string | null {
+    const text = raw.trim();
+    const code = text.toUpperCase().startsWith(VOUCHER_QR_PREFIX)
+        ? text.slice(VOUCHER_QR_PREFIX.length).trim()
+        : text;
+    return VOUCHER_CODE_PATTERN.test(code) ? code.toUpperCase() : null;
+}
