@@ -15,10 +15,11 @@ import WasteAnalyticsScreen from './src/modules/vendor/screens/WasteAnalyticsScr
 import StudentNavigator, { StudentTab } from './src/modules/student/StudentNavigator';
 import ManageRewardsScreen from './src/modules/sustainability/screens/ManageRewardsScreen';
 import { AdminIncidentReviewScreen } from './src/modules/food-safety';
+import AdminFinanceScreen from './src/modules/membership/admin/AdminFinanceScreen';
 
 type Role = 'student' | 'vendor' | 'admin';
 type VendorTab = 'quick-drop' | 'inventory' | 'scan' | 'analytics' | 'profile';
-type StaffTab = VendorTab | 'rewards' | 'incidents'; // 'rewards' is admin-only (UC-SU08)
+type StaffTab = VendorTab | 'rewards' | 'incidents' | 'finance'; // admin-only: rewards (UC-SU08), reports, finance (v1.2)
 
 interface TabConfig<K extends string> {
     key: K;
@@ -40,12 +41,14 @@ const ADMIN_TABS: TabConfig<StaffTab>[] = [
     ...VENDOR_TABS,
     { key: 'rewards', label: 'Rewards', activeIcon: 'gift', inactiveIcon: 'gift-outline' },
     {key: 'incidents', label: 'Reports', activeIcon: 'shield-checkmark', inactiveIcon: 'shield-checkmark-outline'},
+    { key: 'finance', label: 'Finance', activeIcon: 'cash', inactiveIcon: 'cash-outline' },
 ];
 
 const STUDENT_TABS: TabConfig<StudentTab>[] = [
     { key: 'feed', label: 'Feed', activeIcon: 'fast-food', inactiveIcon: 'fast-food-outline' },
     { key: 'passes', label: 'Pass', activeIcon: 'ticket', inactiveIcon: 'ticket-outline' },
     { key: 'impact', label: 'Impact', activeIcon: 'leaf', inactiveIcon: 'leaf-outline' },
+    { key: 'plan', label: 'Plan', activeIcon: 'card', inactiveIcon: 'card-outline' },
     { key: 'profile', label: 'Profile', activeIcon: 'person-circle', inactiveIcon: 'person-circle-outline' },
 ];
 
@@ -179,6 +182,7 @@ export default function App() {
                         {vendorTab === 'profile' && <VendorProfileScreen />}
                         {vendorTab === 'rewards' && role === 'admin' && <ManageRewardsScreen />}
                         {vendorTab === 'incidents' && role === 'admin' && <AdminIncidentReviewScreen />}
+                        {vendorTab === 'finance' && role === 'admin' && <AdminFinanceScreen />}
                     </>
                 )}
             </View>

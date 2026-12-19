@@ -26,6 +26,15 @@ interface VoucherReceipt {
     used_at: string;
 }
 
+// v1.2: price to collect at the counter (Pay Forward may cover it)
+interface PaymentInfo {
+    item_name: string;
+    portions: number;
+    total: number;
+    covered: number;
+    to_collect: number;
+}
+
 interface ClaimReceipt {
     item_name: string;
     portions: number;
@@ -51,6 +60,28 @@ export default function QrScannerScreen() {
     const [acceptingVoucher, setAcceptingVoucher] = useState(false);
     const [voucherReceipt, setVoucherReceipt] = useState<VoucherReceipt | null>(null);
     const lastScanRef = useRef<{ data: string; at: number } | null>(null);
+    const [paymentInfo, setPaymentInfo] = useState<PaymentInfo | null>(null);
+
+    // v1.2: when a pickup pass is captured, look up how much the student should pay
+    useEffect(() => {
+        setPaymentInfo(null);
+        if (!scannedToken) return;
+        let cancelled = false;
+        supabase.rpc('reservation_payment_info', { p_qr_token: scannedToken }).then(({ data, error }) => {
+            if (cancelled) return;
+            if (error) {
+                console.warn('[vendor] payment info failed:', error.message);
+                return;
+            }
+            if (data) {
+                const d = data as PaymentInfo;
+                setPaymentInfo({ ...d, total: Number(d.total), covered: Number(d.covered), to_collect: Number(d.to_collect) });
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [scannedToken]);
     const busy = !!scannedToken || verifying || !!receipt || !!voucher || lookingUpVoucher || !!voucherReceipt;
 
     useEffect(() => {
@@ -241,6 +272,22 @@ export default function QrScannerScreen() {
                         <Text style={styles.tokenPreview} numberOfLines={1}>
                             Token: {scannedToken}
                         </Text>
+
+                        {paymentInfo && (
+                            <View style={[styles.payBox, paymentInfo.covered > 0 && styles.payBoxCovered]}>
+                                <Text style={styles.payItem}>
+                                    {paymentInfo.portions}x {paymentInfo.item_name}
+                                </Text>
+                                <Text style={styles.payCollect}>
+                                    Collect RM{paymentInfo.to_collect.toFixed(2)} from the student
+                                </Text>
+                                {paymentInfo.covered > 0 && (
+                                    <Text style={styles.payNote}>
+                                        💚 RM{paymentInfo.covered.toFixed(2)} is covered by Pay Forward. EcoBite pays your stall.
+                                    </Text>
+                                )}
+                            </View>
+                        )}
 
                         <View style={styles.byocBox}>
                             <View style={{ flex: 1, paddingRight: 10 }}>
@@ -449,6 +496,11 @@ const styles = StyleSheet.create({
     receiptBox: { backgroundColor: '#f8fafc', padding: 14, borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0', marginVertical: 14, gap: 6 },
     receiptLine: { fontSize: 14, color: '#1e293b' },
     bold: { fontWeight: '700' },
+    payBox: { borderRadius: 10, padding: 12, marginBottom: 14, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0' },
+    payBoxCovered: { backgroundColor: '#fdf2f8', borderColor: '#fbcfe8' },
+    payItem: { fontSize: 13, color: '#475569' },
+    payCollect: { fontSize: 16, fontWeight: '800', color: '#0f172a', marginTop: 2 },
+    payNote: { fontSize: 12, color: '#db2777', fontWeight: '700', marginTop: 4 },
     voucherBadge: { fontSize: 11, fontWeight: '800', color: '#b45309', letterSpacing: 0.6, marginBottom: 4 },
     voucherStatus: { borderRadius: 10, padding: 12, marginBottom: 16, borderWidth: 1 },
     voucherStatusOk: { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' },

@@ -65,6 +65,7 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
     const [, setTick] = useState(0); // re-render every 30s so the 15-min pickup countdown stays fresh
     const [reportTarget, setReportTarget] = useState<Reservation | null>(null);
     const [reports, setReports] = useState<Record<string, string | null>>({}); // reservation_id -> report status
+    const [covered, setCovered] = useState<Record<string, number>>({}); // v1.2: reservation_id -> Pay Forward amount
 
     useEffect(() => {
         const timer = setInterval(() => setTick((t) => t + 1), 30000);
@@ -96,6 +97,21 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
                 });
                 return next;
             });
+        }
+
+        // v1.2: meals paid for by the Pay Forward pool
+        const { data: covRows, error: covErr } = await supabase
+            .from('payforward_coverage')
+            .select('reservation_id, amount, status')
+            .eq('student_id', profile.id)
+            .neq('status', 'released');
+        if (covErr) console.warn('[student] fetch Pay Forward coverage failed:', covErr.message);
+        else {
+            const map: Record<string, number> = {};
+            ((covRows ?? []) as { reservation_id: string; amount: number }[]).forEach((c) => {
+                map[c.reservation_id] = Number(c.amount);
+            });
+            setCovered(map);
         }
 
         setLoading(false);
@@ -211,6 +227,9 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
                         <Text style={styles.item}>{l?.item_name}</Text>
                         <Text style={styles.sub}>{l?.vendors?.stall_name} · {l?.vendors?.campus_hub}</Text>
                         <Text style={styles.deadline}>Collect before {formatDeadline(item.pickup_deadline)} ({minutesLeft(item.pickup_deadline)} min left)</Text>
+                        {covered[item.id] ? (
+                            <Text style={styles.covered}>💚 Covered by Pay Forward · pay RM0 at the counter</Text>
+                        ) : null}
                     </TouchableOpacity>
                     <View style={styles.activeActions}>
                         <TouchableOpacity onPress={() => openPass(item)} hitSlop={8}>
@@ -250,6 +269,9 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
                         {date.toLocaleDateString()} {date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
                     </Text>
 
+                    {covered[item.id] ? (
+                        <Text style={styles.covered}>💚 Paid by Pay Forward (RM{covered[item.id].toFixed(2)})</Text>
+                    ) : null}
                     {item.status === 'claimed' ? (
                         <Text style={styles.impact}>
                             🌍 {item.co2_prevented_kg != null ? `${Number(item.co2_prevented_kg).toFixed(2)} kg CO₂e saved` : 'CO₂e saved'}
@@ -415,6 +437,7 @@ const styles = StyleSheet.create({
     impact: { fontSize: 12, color: COLORS.green, fontWeight: '600', marginTop: 6 },
     rated: { fontSize: 13, color: '#f59e0b', marginTop: 6 },
     reported: { fontSize: 12, color: COLORS.red, fontWeight: '600', marginTop: 8 },
+    covered: { fontSize: 12, color: '#db2777', fontWeight: '700', marginTop: 4 },
     rateBtn: {
         alignSelf: 'flex-start',
         borderWidth: 1,

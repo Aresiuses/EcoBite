@@ -7,8 +7,10 @@ import { useStudentProfile } from './hooks/useStudentProfile';
 // Replace with the actual entry screen in src/modules/sustainability/
 import SustainabilityNavigator from '../sustainability/SustainabilityNavigator';
 import { SustainabilityView } from '../sustainability/types';
+import MembershipNavigator from '../membership/MembershipNavigator';
+import { useMembership, usePayForwardStatus } from '../membership/hooks/useMembership';
 
-export type StudentTab = 'feed' | 'passes' | 'impact' | 'profile';
+export type StudentTab = 'feed' | 'passes' | 'impact' | 'plan' | 'profile';
 
 interface Props {
     tab: StudentTab;
@@ -18,9 +20,18 @@ interface Props {
 export default function StudentNavigator({ tab, onTabChange }: Props) {
     const [passesRefreshKey, setPassesRefreshKey] = useState(0);
     const [impactView, setImpactView] = useState<SustainabilityView>('impact');
+    const [membershipKey, setMembershipKey] = useState(0);
     const { profile, loading, reload, save } = useStudentProfile();
 
-    const onReserved = useCallback(() => setPassesRefreshKey((k) => k + 1), []);
+    // v1.2: subscription gate + Pay Forward Day (re-checked whenever the tab changes)
+    const { membership } = useMembership(membershipKey);
+    const { status: payForward } = usePayForwardStatus(membershipKey);
+    const canReserve = membership ? !membership.require_subscription || membership.active : null;
+
+    const onReserved = useCallback(() => {
+        setPassesRefreshKey((k) => k + 1);
+        setMembershipKey((k) => k + 1); // pool balance changes on Pay Forward Day
+    }, []);
 
     // v1.1: the Desasiswa teaser on the Feed opens Impact -> Ranks directly.
     const openRanks = useCallback(() => {
@@ -28,9 +39,16 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
         onTabChange?.('impact');
     }, [onTabChange]);
 
+    const openPlan = useCallback(() => onTabChange?.('plan'), [onTabChange]);
+
     // Opening Impact from the bottom bar should still land on the Impact dashboard.
     useEffect(() => {
         if (tab !== 'impact') setImpactView('impact');
+    }, [tab]);
+
+    // Refresh membership/pool whenever the student switches tabs
+    useEffect(() => {
+        setMembershipKey((k) => k + 1);
     }, [tab]);
 
     return (
@@ -40,6 +58,9 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
                     profile={profile}
                     onReserved={onReserved}
                     onOpenRanks={onTabChange ? openRanks : undefined}
+                    canReserve={canReserve}
+                    onOpenPlan={onTabChange ? openPlan : undefined}
+                    payForward={payForward}
                 />
             )}
             {tab === 'passes' && (
@@ -50,6 +71,12 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
                                                           desasiswa={profile?.desasiswa ?? null}
                                                           onProfileChanged={reload}
                                                           initialView={impactView} />}
+            {tab === 'plan' && (
+                <MembershipNavigator
+                    refreshKey={membershipKey}
+                    onMembershipChanged={() => setMembershipKey((k) => k + 1)}
+                />
+            )}
             {tab === 'profile' && <PreferencesScreen profile={profile} loading={loading} save={save} />}
         </View>
     );

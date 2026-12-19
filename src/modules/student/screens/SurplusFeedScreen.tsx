@@ -22,6 +22,7 @@ import {
     useListingExpiry,  CountdownBadge,  safeReserve,  AllergenWarningModal,
 } from '../../food-safety';
 import DesasiswaTeaser from '../../sustainability/components/DesasiswaTeaser';
+import { PayForwardStatus } from '../../membership/types';
 
 const LISTING_SELECT = '*, vendors(stall_name, campus_hub, halal_certified, is_suspended)';
 
@@ -29,9 +30,14 @@ interface Props {
     profile: StudentProfile | null;
     onReserved: () => void; // lets the navigator refresh "My Passes"
     onOpenRanks?: () => void; // v1.1: Desasiswa teaser -> Impact > Ranks
+    canReserve?: boolean | null; // v1.2: false = needs a subscription (null = still loading)
+    onOpenPlan?: () => void;     // v1.2: open the Plan tab to subscribe
+    payForward?: PayForwardStatus | null; // v1.2: Pay Forward Day banner
 }
 
-export default function SurplusFeedScreen({ profile, onReserved, onOpenRanks }: Props) {
+export default function SurplusFeedScreen({
+    profile, onReserved, onOpenRanks, canReserve = null, onOpenPlan, payForward = null,
+}: Props) {
     const [listings, setListings] = useState<FeedListing[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -143,9 +149,24 @@ export default function SurplusFeedScreen({ profile, onReserved, onOpenRanks }: 
     }, [nonExpiredListings, search, price, hub, category, pickup, myDietOnly, profile]);
 
     function confirmReserve(listing: FeedListing) {
-        const body = `${listing.item_name} at ${listing.vendors?.stall_name ?? 'vendor'}\n${formatPrice(
-            listing.discounted_price
-        )} · pay at the counter\n\nYou'll have up to 15 minutes to collect it.`;
+        // v1.2: reserving needs an active subscription (the database enforces this too)
+        if (canReserve === false) {
+            Alert.alert(
+                'Subscribe to reserve',
+                'Reserving surplus food needs an EcoBite subscription: RM1 a month or RM10 a year. Browsing stays free.',
+                [
+                    { text: 'Not now', style: 'cancel' },
+                    ...(onOpenPlan ? [{ text: 'See plans', onPress: onOpenPlan }] : []),
+                ]
+            );
+            return;
+        }
+        const price = Number(listing.discounted_price);
+        const covered = !!payForward?.is_promo_day && price > 0 && payForward.balance >= price;
+        const priceLine = covered
+            ? `💚 Pay Forward Day: this ${formatPrice(price)} meal should be covered by donations (while the pool lasts)`
+            : `${formatPrice(listing.discounted_price)} · pay at the counter`;
+        const body = `${listing.item_name} at ${listing.vendors?.stall_name ?? 'vendor'}\n${priceLine}\n\nYou'll have up to 15 minutes to collect it.`;
 
         Alert.alert('Reserve 1 portion?', body, [
             { text: 'Cancel', style: 'cancel' },
@@ -192,6 +213,20 @@ export default function SurplusFeedScreen({ profile, onReserved, onOpenRanks }: 
                 .eq('id', reservationId)
                 .maybeSingle();
             if (row?.pickup_deadline) pickupDeadline = row.pickup_deadline;
+        }
+
+        // v1.2: was this reservation covered by the Pay Forward pool?
+        let coveredAmount = 0;
+        if (reservationId) {
+            const { data: cov } = await supabase
+                .from('payforward_coverage')
+                .select('amount')
+                .eq('reservation_id', reservationId)
+                .maybeSingle();
+            coveredAmount = Number(cov?.amount ?? 0);
+        }
+        if (coveredAmount > 0) {
+            Alert.alert('Covered by Pay Forward 💚', `This meal (RM${coveredAmount.toFixed(2)}) is paid for by Pay Forward donations. Pay RM0 at the counter.`);
         }
 
         setReservingId(null);
@@ -322,13 +357,30 @@ export default function SurplusFeedScreen({ profile, onReserved, onOpenRanks }: 
                         />
                     }
                     ListHeaderComponent={
-                        onOpenRanks ? (
-                            <DesasiswaTeaser
-                                myDesasiswa={profile?.desasiswa ?? null}
-                                refreshKey={teaserKey}
-                                onPress={onOpenRanks}
-                            />
-                        ) : undefined
+                        <View>
+                            {payForward?.is_promo_day ? (
+                                <View style={styles.pfBanner}>
+                                    <Text style={styles.pfTitle}>💚 Pay Forward Day!</Text>
+                                    <Text style={styles.pfBody}>
+                                        Paid meals you reserve today are covered by donations while the pool lasts
+                                        (RM{payForward.balance.toFixed(2)} left).
+                                    </Text>
+                                </View>
+                            ) : null}
+                            {canReserve === false ? (
+                                <TouchableOpacity style={styles.subBanner} onPress={onOpenPlan} disabled={!onOpenPlan}>
+                                    <Text style={styles.subTitle}>🔒 Subscribe to reserve food</Text>
+                                    <Text style={styles.subBody}>RM1/month or RM10/year. Tap to see plans.</Text>
+                                </TouchableOpacity>
+                            ) : null}
+                            {onOpenRanks ? (
+                                <DesasiswaTeaser
+                                    myDesasiswa={profile?.desasiswa ?? null}
+                                    refreshKey={teaserKey}
+                                    onPress={onOpenRanks}
+                                />
+                            ) : null}
+                        </View>
                     }
                     ListEmptyComponent={
                         <View style={styles.empty}>
@@ -378,6 +430,12 @@ const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: COLORS.bg },
     alert: { backgroundColor: COLORS.green, margin: 12, marginBottom: 0, borderRadius: 10, padding: 12 },
     alertTitle: { color: '#fff', fontWeight: '800', fontSize: 14 },
+    pfBanner: { backgroundColor: '#db2777', borderRadius: 12, padding: 12, marginBottom: 12 },
+    pfTitle: { color: '#fff', fontWeight: '800', fontSize: 14 },
+    pfBody: { color: '#fce7f3', fontSize: 12, marginTop: 2 },
+    subBanner: { backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a', borderRadius: 12, padding: 12, marginBottom: 12 },
+    subTitle: { color: '#b45309', fontWeight: '800', fontSize: 14 },
+    subBody: { color: '#92400e', fontSize: 12, marginTop: 2 },
     alertBody: { color: '#fff', fontSize: 13, marginTop: 2 },
     searchBox: {
         flexDirection: 'row',
