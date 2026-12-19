@@ -23,7 +23,7 @@ import {
 } from '../../food-safety';
 import DesasiswaTeaser from '../../sustainability/components/DesasiswaTeaser';
 
-const LISTING_SELECT = '*, vendors(stall_name, campus_hub, halal_certified)';
+const LISTING_SELECT = '*, vendors(stall_name, campus_hub, halal_certified, is_suspended)';
 
 interface Props {
     profile: StudentProfile | null;
@@ -125,15 +125,17 @@ export default function SurplusFeedScreen({ profile, onReserved, onOpenRanks }: 
             if (q) {
                 const haystack = [
                     l.item_name, l.vendors?.stall_name, l.vendors?.campus_hub, l.food_category,
+                    ...(l.food_categories ?? []),
                 ].filter(Boolean).join(' ').toLowerCase();
                 if (!haystack.includes(q)) return false;
             }
             if (minutesLeft(l.expires_at) < 0) return false; // client-side auto-expiry
+            if (l.vendors?.is_suspended) return false; // suspended stalls can't take reservations, so hide them
             if (l.remaining_portions <= 0) return false;
             if (price === 'free' && l.discounted_price > 0) return false;
             if (price === 'discounted' && l.discounted_price <= 0) return false;
             if (hub && l.vendors?.campus_hub !== hub) return false;
-            if (category && l.food_category !== category) return false;
+            if (category && !(l.food_categories?.length ? l.food_categories : [l.food_category]).includes(category)) return false;
             if (pickup !== 'any' && minutesLeft(l.expires_at) < Number(pickup)) return false;
             if (myDietOnly && !meetsDiet(l, profile)) return false;
             return true;

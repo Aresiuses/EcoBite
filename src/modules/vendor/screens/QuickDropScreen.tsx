@@ -6,15 +6,10 @@ import {
 import { supabase } from '../../../lib/supabase';
 import { Vendor, MenuPreset } from '../../../types/database';
 import SafetyChecklistModal from '../components/SafetyChecklistModal';
+import { validateExpiry, DemeritStatusCard, useDemeritStatus } from '../../food-safety';
 import {
-    validateExpiry, foodTypeFromCategory, DemeritStatusCard, useDemeritStatus,
-} from '../../food-safety';
-
-const FOOD_CATEGORIES: MenuPreset['food_category'][] = [
-    'rice', 'chicken', 'vegetables', 'noodles', 'beverages', 'other'
-];
-
-const ALLERGEN_OPTIONS = ['Nuts', 'Seafood', 'Gluten', 'Dairy', 'Eggs', 'Soy'];
+    FOOD_CATEGORIES, ALLERGEN_OPTIONS, categoriesOf, toggleInList, foodTypeOfCategories,
+} from '../foodOptions';
 const EXPIRY_WINDOWS_MIN = [30, 45, 60, 90];
 
 // v1.1: most-used templates first, then most recently used, then A–Z.
@@ -39,7 +34,7 @@ export default function QuickDropScreen() {
 
     // Listing Form State
     const [itemName, setItemName] = useState('');
-    const [foodCategory, setFoodCategory] = useState<MenuPreset['food_category']>('rice');
+    const [foodCategories, setFoodCategories] = useState<string[]>(['rice']); // v1.1 multi-select, first = main
     const [weightKg, setWeightKg] = useState('0.35');
     const [portions, setPortions] = useState(5);
     const [price, setPrice] = useState('2.00');
@@ -89,7 +84,7 @@ export default function QuickDropScreen() {
     // Fills the whole form from a template: dish, category, weight, price, portions, window, allergens.
     function applyPreset(preset: MenuPreset) {
         setItemName(preset.item_name);
-        setFoodCategory(preset.food_category);
+        setFoodCategories(categoriesOf(preset).length ? categoriesOf(preset) : ['other']);
         setWeightKg(String(preset.default_weight_kg));
         setPrice(Number(preset.default_price).toFixed(2));
         setIsFree(Number(preset.default_price) === 0);
@@ -124,7 +119,8 @@ export default function QuickDropScreen() {
         const payload = {
             vendor_id: vendor.id,
             item_name: itemName.trim(),
-            food_category: foodCategory,
+            food_category: foodCategories[0],
+            food_categories: foodCategories,
             default_weight_kg: parseFloat(weightKg) || 0.35,
             default_price: isFree ? 0 : (parseFloat(price) || 0),
             default_portions: portions,
@@ -190,6 +186,10 @@ export default function QuickDropScreen() {
             Alert.alert('Missing Dish Name', 'Enter a dish name or tap a Saved Template.');
             return;
         }
+        if (foodCategories.length === 0) {
+            Alert.alert('Pick a Food Category', 'Choose at least one food category.');
+            return;
+        }
         if (portions <= 0) {
             Alert.alert('Invalid Quantity', 'Portions must be at least 1.');
             return;
@@ -205,7 +205,7 @@ export default function QuickDropScreen() {
         setPublishing(true);
         const expiresAt = new Date(Date.now() + expiryMinutes * 60 * 1000).toISOString();
 
-        const expiryError = validateExpiry(new Date(expiresAt), foodTypeFromCategory(foodCategory));
+        const expiryError = validateExpiry(new Date(expiresAt), foodTypeOfCategories(foodCategories));
         if (expiryError) {
             setPublishing(false);
             Alert.alert('Unsafe Pickup Window', expiryError);
@@ -215,7 +215,8 @@ export default function QuickDropScreen() {
         const { error } = await supabase.from('listings').insert({
             vendor_id: vendor.id,
             item_name: itemName.trim(),
-            food_category: foodCategory,
+            food_category: foodCategories[0],
+            food_categories: foodCategories,
             weight_per_portion_kg: parseFloat(weightKg) || 0.35,
             total_portions: portions,
             remaining_portions: portions,
@@ -332,20 +333,25 @@ export default function QuickDropScreen() {
                 }}
             />
 
-            {/* Category & Weight (For Module 3 CO2e Calculator) */}
-            <Text style={styles.label}>Food Category (CO₂e Factor)</Text>
+            {/* Categories (multi-select). The first pick is the main category used for the CO₂e factor. */}
+            <Text style={styles.label}>Food Categories (pick all that apply)</Text>
+            <Text style={styles.hint}>First pick sets the CO₂e factor (marked ★).</Text>
             <View style={styles.chipRow}>
-                {FOOD_CATEGORIES.map((cat) => (
-                    <TouchableOpacity
-                        key={cat}
-                        style={[styles.chip, foodCategory === cat && styles.chipActive]}
-                        onPress={() => setFoodCategory(cat)}
-                    >
-                        <Text style={[styles.chipText, foodCategory === cat && styles.chipTextActive]}>
-                            {cat.toUpperCase()}
-                        </Text>
-                    </TouchableOpacity>
-                ))}
+                {FOOD_CATEGORIES.map((cat) => {
+                    const active = foodCategories.includes(cat);
+                    const main = foodCategories[0] === cat;
+                    return (
+                        <TouchableOpacity
+                            key={cat}
+                            style={[styles.chip, active && styles.chipActive]}
+                            onPress={() => setFoodCategories((prev) => toggleInList(prev, cat))}
+                        >
+                            <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                                {main ? '★ ' : active ? '✓ ' : ''}{cat.toUpperCase()}
+                            </Text>
+                        </TouchableOpacity>
+                    );
+                })}
             </View>
 
             {/* Portion Stepper & Weight */}

@@ -5,6 +5,7 @@ import {
 } from 'react-native';
 import { supabase } from '../../../lib/supabase';
 import { Vendor, MenuPreset } from '../../../types/database';
+import { FOOD_CATEGORIES, ALLERGEN_OPTIONS, categoriesOf, toggleInList } from '../foodOptions';
 
 const USM_CAFETERIA_HUBS = [
     'Cafeteria Restu Saujana',
@@ -41,7 +42,8 @@ export default function VendorProfileScreen() {
     // Quick Menu Preset Form State
     const [presets, setPresets] = useState<MenuPreset[]>([]);
     const [presetName, setPresetName] = useState('');
-    const [presetCategory, setPresetCategory] = useState<MenuPreset['food_category']>('rice');
+    const [presetCategories, setPresetCategories] = useState<string[]>(['rice']); // v1.1 multi-select, first = main
+    const [presetAllergens, setPresetAllergens] = useState<string[]>([]);
     const [presetWeight, setPresetWeight] = useState('0.35');
     const [presetPrice, setPresetPrice] = useState('2.00');
 
@@ -130,16 +132,25 @@ export default function VendorProfileScreen() {
             Alert.alert('Save Profile First', 'Please save your stall profile before adding menu presets.');
             return;
         }
-        if (!presetName.trim()) return;
+        if (!presetName.trim()) {
+            Alert.alert('Missing Dish Name', 'Enter a dish name for the preset.');
+            return;
+        }
+        if (presetCategories.length === 0) {
+            Alert.alert('Pick a Food Category', 'Choose at least one food category.');
+            return;
+        }
 
         const { data, error } = await supabase
             .from('menu_presets')
             .insert({
                 vendor_id: vendor.id,
                 item_name: presetName.trim(),
-                food_category: presetCategory,
+                food_category: presetCategories[0],
+                food_categories: presetCategories,
                 default_weight_kg: parseFloat(presetWeight) || 0.3,
                 default_price: parseFloat(presetPrice) || 0,
+                allergens: presetAllergens,
                 dietary_tags: halalCertified ? ['Halal'] : [],
             })
             .select()
@@ -150,6 +161,8 @@ export default function VendorProfileScreen() {
         } else if (data) {
             setPresets([...presets, data]);
             setPresetName('');
+            setPresetCategories(['rice']);
+            setPresetAllergens([]);
         }
     }
 
@@ -231,6 +244,42 @@ export default function VendorProfileScreen() {
                 </View>
             </View>
 
+            <Text style={styles.label}>Food Categories (pick all that apply)</Text>
+            <Text style={styles.subLabel}>First pick sets the CO₂e factor (marked ★).</Text>
+            <View style={styles.chipRow}>
+                {FOOD_CATEGORIES.map((cat) => {
+                    const active = presetCategories.includes(cat);
+                    const main = presetCategories[0] === cat;
+                    return (
+                        <TouchableOpacity
+                            key={cat}
+                            style={[styles.chip, active && styles.chipActive]}
+                            onPress={() => setPresetCategories((prev) => toggleInList(prev, cat))}
+                        >
+                            <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                                {main ? '★ ' : active ? '✓ ' : ''}{cat.toUpperCase()}
+                            </Text>
+                        </TouchableOpacity>
+                    );
+                })}
+            </View>
+
+            <Text style={styles.label}>Contains Allergens (Optional)</Text>
+            <View style={styles.chipRow}>
+                {ALLERGEN_OPTIONS.map((allergen) => {
+                    const active = presetAllergens.includes(allergen);
+                    return (
+                        <TouchableOpacity
+                            key={allergen}
+                            style={[styles.chip, active && styles.allergenActive]}
+                            onPress={() => setPresetAllergens((prev) => toggleInList(prev, allergen))}
+                        >
+                            <Text style={[styles.chipText, active && styles.chipTextActive]}>{allergen}</Text>
+                        </TouchableOpacity>
+                    );
+                })}
+            </View>
+
             <TouchableOpacity style={styles.secondaryBtn} onPress={handleAddPreset}>
                 <Text style={styles.secondaryBtnText}>+ Add Menu Preset</Text>
             </TouchableOpacity>
@@ -239,8 +288,12 @@ export default function VendorProfileScreen() {
                 <View key={item.id} style={styles.presetCard}>
                     <Text style={styles.presetTitle}>{item.item_name}</Text>
                     <Text style={styles.presetMeta}>
-                        {item.default_weight_kg} kg • RM {Number(item.default_price).toFixed(2)}
+                        {item.default_weight_kg} kg • RM {Number(item.default_price).toFixed(2)} •{' '}
+                        {categoriesOf(item).join(', ') || 'no category'}
                     </Text>
+                    {(item.allergens ?? []).length > 0 && (
+                        <Text style={styles.presetAllergens}>⚠ Contains {(item.allergens ?? []).join(', ')}</Text>
+                    )}
                 </View>
             ))}
 
@@ -307,6 +360,8 @@ const styles = StyleSheet.create({
     chipActive: { backgroundColor: '#16a34a' },
     chipText: { fontSize: 12, color: '#334155' },
     chipTextActive: { color: '#fff', fontWeight: '600' },
+    allergenActive: { backgroundColor: '#ea580c' },
+    presetAllergens: { fontSize: 12, color: '#c2410c', marginTop: 2, fontWeight: '600' },
     switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 14 },
     primaryBtn: { backgroundColor: '#16a34a', padding: 14, borderRadius: 10, alignItems: 'center', marginTop: 8 },
     primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 16 },

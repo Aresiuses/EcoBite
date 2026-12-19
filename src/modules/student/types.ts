@@ -23,6 +23,7 @@ export interface FeedListing extends SurplusListing {
         stall_name: string;
         campus_hub: string;
         halal_certified: boolean;
+        is_suspended?: boolean | null;
     } | null;
 }
 

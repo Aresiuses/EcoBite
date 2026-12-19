@@ -18,6 +18,7 @@ export interface MenuPreset {
     default_price: number;
     dietary_tags: string[];
     allergens: string[];
+    food_categories?: string[] | null; // v1.1 multi-select (first = main category for CO2e)
     // v1.1 drop templates (supabase/migrations/vendor_templates.sql)
     default_portions?: number | null;
     default_expiry_minutes?: number | null;
@@ -30,6 +31,7 @@ export interface SurplusListing {
     vendor_id: string;
     item_name: string;
     food_category: string;
+    food_categories?: string[] | null; // v1.1 multi-select (first = main category for CO2e)
     weight_per_portion_kg: number;
     total_portions: number;
     remaining_portions: number;

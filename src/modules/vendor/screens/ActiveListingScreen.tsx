@@ -161,10 +161,9 @@ export default function ActiveListingsScreen() {
                     setUpdatingId(item.id);
                     const { error } = await supabase
                         .from('listings')
-                        .update({
-                            status: 'cancelled',
-                            remaining_portions: 0,
-                        })
+                        // Keep remaining_portions as-is so Stats counts them as unsold, not rescued.
+                        // status 'cancelled' already stops new reservations.
+                        .update({ status: 'cancelled' })
                         .eq('id', item.id);
 
                     setUpdatingId(null);

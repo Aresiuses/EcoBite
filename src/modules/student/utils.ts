@@ -42,8 +42,10 @@ export function meetsDiet(listing: FeedListing, profile: StudentProfile | null):
     const tags = (listing.dietary_tags ?? []).map((t) => t.toLowerCase());
     const halal = tags.includes('halal') || !!listing.vendors?.halal_certified;
     if (needs.includes('Halal') && !halal) return false;
-    if (needs.includes('Vegetarian') && !tags.includes('vegetarian') && listing.food_category !== 'vegetables') {
-        return false;
+    if (needs.includes('Vegetarian') && !tags.includes('vegetarian')) {
+        // v1.1 multi-category: count it as vegetarian only if it has vegetables and no chicken
+        const cats = listing.food_categories?.length ? listing.food_categories : [listing.food_category];
+        if (!cats.includes('vegetables') || cats.includes('chicken')) return false;
     }
     return true;
 }

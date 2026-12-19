@@ -20,9 +20,19 @@
 -- clears the last open report, that hold is lifted unless the stall is over the
 -- demerit limit.
 --
--- NOTE FOR THE FOOD-SAFETY OWNER: this file REPLACES public.admin_review_report().
--- The original definition is not in the repo, so compare it with this one before
--- running, and copy over anything extra it did (e.g. notifications).
+-- This file REPLACES public.admin_review_report(). Compared with the original
+-- (Matteus's version, copied from Supabase on 19 Dec 2026) it keeps:
+--   * the is_admin() check and the upheld/dismissed validation
+--   * writing admin_note, reviewed_by, reviewed_at on the report
+--   * lifting a precautionary hold on dismissal when fewer than 2 different students
+--     have open reports on the stall in the last 30 days
+-- and changes:
+--   * "upheld" no longer suspends straight away: it adds demerit points, and the
+--     stall is suspended only when it reaches the limit
+--   * it returns a summary (points added, total, suspended?) instead of nothing
+--
+-- Stalls that the OLD version already suspended stay suspended. An admin can
+-- reinstate them from the Reports tab (they appear under "Stall demerits").
 -- =====================================================================
 
 -- ---------------------------------------------------------------------
@@ -63,7 +73,7 @@ alter table public.vendors add column if not exists demerit_reset_at  timestampt
 
 alter table public.quality_reports add column if not exists reviewed_by  uuid references public.profiles(id) on delete set null;
 alter table public.quality_reports add column if not exists reviewed_at  timestamptz;
-alter table public.quality_reports add column if not exists review_note  text;
+alter table public.quality_reports add column if not exists admin_note   text;
 
 create table if not exists public.vendor_demerits (
     id          uuid primary key default gen_random_uuid(),
@@ -90,7 +100,7 @@ begin
     if not exists (select 1 from pg_policies
                    where tablename = 'vendor_demerits' and policyname = 'Admins see all demerits') then
         create policy "Admins see all demerits" on public.vendor_demerits
-            for select using (exists (select 1 from public.profiles p where p.id = auth.uid() and p.role = 'admin'));
+            for select using (public.is_admin());
     end if;
 end $$;
 
@@ -152,12 +162,13 @@ declare
     v_suspended   boolean;
     v_reason      text;
     v_open_left   integer;
+    v_open_reporters integer;
 begin
-    if not exists (select 1 from public.profiles where id = v_uid and role = 'admin') then
-        raise exception 'Only admins can review reports.';
+    if not public.is_admin() then
+        raise exception 'Admins only';
     end if;
     if p_decision not in ('upheld', 'dismissed') then
-        raise exception 'Decision must be upheld or dismissed.';
+        raise exception 'Decision must be upheld or dismissed';
     end if;
 
     select vendor_id, issue_type::text, status::text
@@ -167,7 +178,7 @@ begin
        for update;
 
     if not found then
-        raise exception 'Report not found.';
+        raise exception 'Report not found';
     end if;
     if v_status <> 'open' then
         raise exception 'This report was already reviewed.';
@@ -177,7 +188,7 @@ begin
     -- quality_reports.status is text or an enum.
     if p_decision = 'upheld' then
         update public.quality_reports
-           set status = 'upheld', reviewed_by = v_uid, reviewed_at = now(), review_note = p_note
+           set status = 'upheld', reviewed_by = v_uid, reviewed_at = now(), admin_note = p_note
          where id = p_report_id;
 
         v_added := public.demerit_points_for(v_issue);
@@ -186,7 +197,7 @@ begin
         on conflict (report_id) do nothing;
     else
         update public.quality_reports
-           set status = 'dismissed', reviewed_by = v_uid, reviewed_at = now(), review_note = p_note
+           set status = 'dismissed', reviewed_by = v_uid, reviewed_at = now(), admin_note = p_note
          where id = p_report_id;
     end if;
 
@@ -199,7 +210,8 @@ begin
      where id = v_vendor_id
        for update;
 
-    select count(*) into v_open_left
+    select count(*), count(distinct reporter_id) filter (where created_at > now() - interval '30 days')
+      into v_open_left, v_open_reporters
       from public.quality_reports
      where vendor_id = v_vendor_id and status::text = 'open';
 
@@ -212,10 +224,12 @@ begin
          where id = v_vendor_id;
         v_suspended := true;
         v_reason := 'demerits';
-    elsif coalesce(v_suspended, false)
-          and coalesce(v_reason, 'pending_review') <> 'demerits'
-          and v_open_left = 0 then
-        -- Precautionary hold, nothing left to review, under the limit: lift it.
+    elsif p_decision = 'dismissed'
+          and coalesce(v_suspended, false)
+          and coalesce(v_reason, '') <> 'demerits'
+          and v_open_reporters < 2 then
+        -- Same rule as the original function: on dismissal, lift a hold once fewer than
+        -- 2 different students have open reports (last 30 days), if under the demerit limit.
         update public.vendors
            set is_suspended = false, suspension_reason = null, suspended_at = null
          where id = v_vendor_id;
@@ -260,8 +274,8 @@ security definer
 set search_path = public
 as $$
 begin
-    if not exists (select 1 from public.profiles where id = auth.uid() and role = 'admin') then
-        raise exception 'Only admins can reinstate stalls.';
+    if not public.is_admin() then
+        raise exception 'Admins only';
     end if;
     update public.vendors
        set is_suspended = false,
@@ -295,7 +309,7 @@ declare
     v_settings  json := public.demerit_settings();
     v_recent    json;
 begin
-    select exists (select 1 from public.profiles where id = v_uid and role = 'admin') into v_is_admin;
+    select public.is_admin() into v_is_admin;
 
     if p_vendor_id is null then
         select * into v_vendor from public.vendors where owner_id = v_uid limit 1;
@@ -356,8 +370,8 @@ security definer
 set search_path = public
 as $$
 begin
-    if not exists (select 1 from public.profiles where id = auth.uid() and role = 'admin') then
-        raise exception 'Only admins can view this.';
+    if not public.is_admin() then
+        raise exception 'Admins only';
     end if;
 
     return query
