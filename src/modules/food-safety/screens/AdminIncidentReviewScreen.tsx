@@ -48,10 +48,15 @@ const DEMERIT_POINTS: Record<string, number> = {
 };
 const SUSPEND_AT = 6; // preview only; the real limit comes back from the database
 
-export default function AdminIncidentReviewScreen() {
+interface Props {
+  /** v1.3 Admin Panel: food reports and stall demerits are separate pages. */
+  show: 'reports' | 'stalls';
+}
+
+export default function AdminIncidentReviewScreen({ show }: Props) {
   const [reports, setReports] = useState<Report[]>([]);
   const [stalls, setStalls] = useState<StallDemerits[]>([]);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(true);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -145,12 +150,12 @@ export default function AdminIncidentReviewScreen() {
 
   return (
     <FlatList
-      data={reports}
+      data={show === 'reports' ? reports : []}
       keyExtractor={(r) => r.id}
       refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
       contentContainerStyle={{ padding: 16 }}
       ListHeaderComponent={
-        stalls.length > 0 ? (
+        show === 'stalls' && stalls.length > 0 ? (
           <View style={{ marginBottom: 16 }}>
             <Text style={s.section}>Stall demerits</Text>
             {stalls.map((st) => (
@@ -184,11 +189,13 @@ export default function AdminIncidentReviewScreen() {
                 )}
               </View>
             ))}
-            <Text style={[s.section, { marginTop: 12 }]}>Open reports</Text>
           </View>
         ) : undefined
       }
-      ListEmptyComponent={<Text style={s.empty}>No open reports. Pull down to refresh.</Text>}
+      ListEmptyComponent={loading ? undefined : (
+        show === 'reports' ? <Text style={s.empty}>No food reports are waiting.</Text>
+          : stalls.length === 0 ? <Text style={s.empty}>No stall has demerits or is suspended.</Text> : undefined
+      )}
       renderItem={({ item }) => {
         const add = DEMERIT_POINTS[item.issue_type] ?? 1;
         const now = pointsByVendor[item.vendor_id] ?? 0;
@@ -229,7 +236,7 @@ const s = StyleSheet.create({
   fill: { height: 6, borderRadius: 3, backgroundColor: '#DC6803' },
   reinstate: { backgroundColor: '#16a34a', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10 },
   reinstateText: { color: '#fff', fontWeight: '700' },
-  card: { borderWidth: 1, borderColor: '#EAECF0', borderRadius: 12, padding: 14, marginBottom: 10 },
+  card: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#EAECF0', borderRadius: 12, padding: 14, marginBottom: 10 },
   title: { fontSize: 16, fontWeight: '700' },
   meta: { color: '#667085', marginTop: 2, fontSize: 13 },
   body: { marginTop: 8, fontSize: 14 },

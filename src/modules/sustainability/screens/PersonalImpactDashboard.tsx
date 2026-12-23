@@ -28,6 +28,7 @@ export default function PersonalImpactDashboard({ refreshKey, onNavigate }: Prop
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [errorText, setErrorText] = useState<string | null>(null);
+    const [carried, setCarried] = useState({ meals: 0, bonus: 0, lost: 0 }); // v1.3: Tapau Buddy
 
     const load = useCallback(async () => {
         const { data, error } = await supabase.from('sustainability_summary').select('*').maybeSingle();
@@ -37,6 +38,15 @@ export default function PersonalImpactDashboard({ refreshKey, onNavigate }: Prop
         } else {
             setErrorText(null);
             setSummary((data as SustainabilitySummary) ?? null);
+        }
+        const studentId = (data as SustainabilitySummary | null)?.student_id;
+        if (studentId) {
+            const [{ data: rows, error: tErr }, { data: pens }] = await Promise.all([
+                supabase.from('tapau_members').select('bonus_points').eq('host_id', studentId).eq('status', 'delivered'),
+                supabase.from('tapau_penalties').select('points_lost').eq('student_id', studentId),
+            ]);
+            if (tErr) console.warn('[sustainability] load meals carried failed:', tErr.message);
+            else setCarried({ meals: rows.length, bonus: rows.reduce((s, r) => s + num(r.bonus_points), 0), lost: (pens ?? []).reduce((s, r) => s + num(r.points_lost), 0) });
         }
         setLoading(false);
         setRefreshing(false);
@@ -60,8 +70,8 @@ export default function PersonalImpactDashboard({ refreshKey, onNavigate }: Prop
     const paid = num(summary?.amount_paid_rm);
     const moneySaved = Math.max(0, meals * TYPICAL_MEAL_PRICE_RM - paid);
     const balance = num(summary?.points_balance);
-    const earned = num(summary?.points_earned);
-    const spent = num(summary?.points_spent);
+    const earned = num(summary?.points_earned) + carried.bonus;
+    const spent = num(summary?.points_spent) + carried.lost;
     const byoc = num(summary?.byoc_count);
 
     return (
@@ -111,6 +121,7 @@ export default function PersonalImpactDashboard({ refreshKey, onNavigate }: Prop
                 <StatCard icon="scale-outline" label="Food rescued" value={`${fmt(foodKg, 2)} kg`} />
                 <StatCard icon="wallet-outline" label="Money saved (est.)" value={`RM ${fmt(moneySaved, 2)}`} />
                 <StatCard icon="refresh-circle-outline" label="BYOC claims" value={String(byoc)} />
+                <StatCard icon="people-outline" label="Meals carried for others" value={String(carried.meals)} />
             </View>
 
             {/* Points */}

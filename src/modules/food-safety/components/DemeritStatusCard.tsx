@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
+import AppealBox from './AppealBox';
 
 export interface DemeritStatus {
   vendor_id: string;
@@ -19,7 +20,7 @@ export interface DemeritStatus {
   recent: { points: number; issue_type: string | null; created_at: string; expires_at: string }[];
 }
 
-const ISSUE_LABEL: Record<string, string> = {
+export const ISSUE_LABEL: Record<string, string> = {
   spoiled: 'Spoiled food',
   undercooked: 'Undercooked',
   foreign_object: 'Foreign object',
@@ -44,6 +45,14 @@ export function useDemeritStatus(refreshKey = 0) {
     load();
   }, [load, refreshKey]);
 
+  // While the stall is closed, notice by itself when an admin reopens it
+  const closed = !!status?.is_suspended;
+  useEffect(() => {
+    if (!closed) return;
+    const timer = setInterval(load, 30000);
+    return () => clearInterval(timer);
+  }, [closed, load]);
+
   return { status, reload: load };
 }
 
@@ -60,10 +69,10 @@ export default function DemeritStatusCard({ status }: { status: DemeritStatus | 
   let body: string;
   if (is_suspended && suspension_reason === 'demerits') {
     title = 'Stall suspended: demerit limit reached';
-    body = `Upheld complaints reached ${pts} of ${suspend_at} points. An admin must review and reinstate your stall before you can publish again.`;
+    body = `Upheld complaints reached ${pts} of ${suspend_at} points. You can't publish until an admin reinstates your stall. You can appeal below.`;
   } else if (is_suspended) {
     title = 'Stall on hold pending review';
-    body = 'Several students reported a problem. Publishing is paused until an admin reviews the reports.';
+    body = 'Several students reported a problem. Publishing is paused until an admin reviews the reports. You can explain your side below.';
   } else if (pts >= warning_at) {
     title = `Warning: ${pts} of ${suspend_at} demerit points`;
     body = `${suspend_at - pts} more point${suspend_at - pts === 1 ? '' : 's'} will suspend your stall. Points expire after ${status.window_days} days.`;
@@ -73,6 +82,7 @@ export default function DemeritStatusCard({ status }: { status: DemeritStatus | 
   }
 
   return (
+    <>
     <View style={[s.card, { backgroundColor: palette.bg, borderColor: palette.border }]}>
       <View style={s.row}>
         <Ionicons name={is_suspended ? 'ban' : 'warning'} size={18} color={palette.fg} />
@@ -92,6 +102,8 @@ export default function DemeritStatusCard({ status }: { status: DemeritStatus | 
         </Text>
       ))}
     </View>
+    {is_suspended ? <AppealBox kind="vendor" /> : null}
+    </>
   );
 }
 

@@ -56,6 +56,13 @@ export default function QuickDropScreen() {
         loadVendorAndPresets();
     }, []);
 
+    // v1.3: an admin can reopen (or close) the stall while this screen is open
+    const closed = demeritStatus?.is_suspended;
+    useEffect(() => {
+        if (closed === undefined) return;
+        setVendor((v) => (v && !!v.is_suspended !== closed ? { ...v, is_suspended: closed } : v));
+    }, [closed]);
+
     async function loadVendorAndPresets() {
         setLoading(true);
         const { data: { user } } = await supabase.auth.getUser();
@@ -179,7 +186,7 @@ export default function QuickDropScreen() {
             return;
         }
         if (vendor.is_suspended) {
-            Alert.alert('Account Suspended', 'Your stall is temporarily suspended pending a food safety review.');
+            Alert.alert('Account Suspended', 'Your stall is closed pending a food safety review. You can appeal at the top of this page.');
             return;
         }
         if (!name.trim()) {

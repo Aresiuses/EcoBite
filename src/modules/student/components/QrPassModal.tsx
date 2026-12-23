@@ -16,9 +16,10 @@ export interface QrPass {
 interface Props {
     pass: QrPass | null;
     onClose: () => void;
+    onTapau?: () => void; // v1.3: offer to bring meals back for others
 }
 
-export default function QrPassModal({ pass, onClose }: Props) {
+export default function QrPassModal({ pass, onClose, onTapau }: Props) {
     return (
         <Modal visible={!!pass} transparent animationType="slide" onRequestClose={onClose}>
             <View style={styles.backdrop}>
@@ -37,6 +38,12 @@ export default function QrPassModal({ pass, onClose }: Props) {
                             Show this to the vendor. Bring your own container 🥡 for bonus eco-points!
                         </Text>
                         <Text style={styles.token}>Code: {pass.qrToken.slice(0, 8).toUpperCase()}</Text>
+
+                        {onTapau ? (
+                            <TouchableOpacity style={styles.tapauBtn} onPress={onTapau}>
+                                <Text style={styles.tapauText}>🛍️ I can tapau for others</Text>
+                            </TouchableOpacity>
+                        ) : null}
 
                         <TouchableOpacity style={styles.btn} onPress={onClose}>
                             <Text style={styles.btnText}>Done</Text>
@@ -65,5 +72,7 @@ const styles = StyleSheet.create({
     tip: { fontSize: 13, color: '#334155', textAlign: 'center', marginTop: 8 },
     token: { fontSize: 12, color: COLORS.muted, marginTop: 8, fontFamily: 'monospace' },
     btn: { backgroundColor: COLORS.green, borderRadius: 10, paddingVertical: 12, alignSelf: 'stretch', alignItems: 'center', marginTop: 18 },
+    tapauBtn: { borderWidth: 1, borderColor: '#6d28d9', borderRadius: 10, paddingVertical: 11, alignSelf: 'stretch', alignItems: 'center', marginTop: 14 },
+    tapauText: { color: '#6d28d9', fontWeight: '700', fontSize: 15 },
     btnText: { color: '#fff', fontWeight: '700', fontSize: 16 },
 });

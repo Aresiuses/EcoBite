@@ -46,7 +46,7 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
     const [openVoucher, setOpenVoucher] = useState<Voucher | null>(null);
 
     const load = useCallback(async () => {
-        const [claimsRes, redemptionsRes] = await Promise.all([
+        const [claimsRes, redemptionsRes, carriedRes, penaltiesRes] = await Promise.all([
             supabase
                 .from('reservations')
                 .select('id, claimed_at, created_at, points_awarded, co2_prevented_kg, byoc_verified, listings(item_name)')
@@ -58,7 +58,35 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
                 .select('*, reward_store(title, category), collect_vendor:vendors!reward_redemptions_collect_vendor_id_fkey(stall_name, campus_hub)')
                 .eq('student_id', studentId)
                 .order('created_at', { ascending: false }),
+            // v1.3: bonus points for bringing meals back for others
+            supabase
+                .from('tapau_members')
+                .select('id, item_name, bonus_points, delivered_at')
+                .eq('host_id', studentId)
+                .eq('status', 'delivered'),
+            supabase
+                .from('tapau_penalties')
+                .select('id, reason, points_lost, demerits, created_at')
+                .eq('student_id', studentId)
+                .gt('points_lost', 0),
         ]);
+        if (carriedRes.error) console.warn('[sustainability] load tapau bonus failed:', carriedRes.error.message);
+        const lost: LedgerEntry[] = (penaltiesRes.data ?? []).map((p) => ({
+            id: `p-${p.id}`,
+            kind: 'spent',
+            title: 'Tapau Buddy penalty',
+            subtitle: `${p.reason} · ${p.demerits >= 2 ? 'offence' : 'warning'}`,
+            points: Number(p.points_lost),
+            date: p.created_at,
+        }));
+        const carried: LedgerEntry[] = (carriedRes.data ?? []).map((m) => ({
+            id: `t-${m.id}`,
+            kind: 'earned',
+            title: `Tapau Buddy: ${m.item_name ?? 'meal'}`,
+            subtitle: 'Brought back for a neighbour',
+            points: Number(m.bonus_points),
+            date: m.delivered_at,
+        }));
 
         const err = claimsRes.error?.message ?? redemptionsRes.error?.message ?? null;
         setErrorText(err);
@@ -98,7 +126,7 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
             };
         });
 
-        setEntries([...earned, ...spent].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
+        setEntries([...earned, ...carried, ...spent, ...lost].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
         setLoading(false);
         setRefreshing(false);
     }, [studentId]);

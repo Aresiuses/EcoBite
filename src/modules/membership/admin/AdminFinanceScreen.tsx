@@ -57,7 +57,6 @@ export default function AdminFinanceScreen() {
                 />
             }
         >
-            <Text style={styles.header}>Finance</Text>
             <Text style={styles.demo}>Demo payments: figures are test data, no real money moves.</Text>
 
             {summary && (
@@ -486,7 +485,6 @@ function Stat({ label, value }: { label: string; value: string }) {
 const styles = StyleSheet.create({
     container: { flex: 1, backgroundColor: COLORS.bg },
     content: { padding: 16, paddingBottom: 48 },
-    header: { fontSize: 22, fontWeight: '800', color: COLORS.text },
     demo: { fontSize: 11, color: COLORS.amber, fontWeight: '700', marginTop: 2, marginBottom: 10 },
     stats: { flexDirection: 'row', backgroundColor: COLORS.card, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, paddingVertical: 12 },
     stat: { flex: 1, alignItems: 'center' },

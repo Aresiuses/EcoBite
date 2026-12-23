@@ -11,6 +11,9 @@ import MembershipNavigator from '../membership/MembershipNavigator';
 import { MembershipView } from '../membership/types';
 import { useMembership, usePayForwardStatus } from '../membership/hooks/useMembership';
 import { loadExpiringVouchers, onVoucherReminderTapped, syncVoucherReminders } from '../sustainability/voucherReminders';
+import TapauChatModal from '../tapau/components/TapauChatModal';
+import { onTapauReminderTapped } from '../tapau/reminders';
+import { useTapau } from '../tapau/useTapau';
 
 export type StudentTab = 'feed' | 'passes' | 'impact' | 'plan' | 'profile';
 
@@ -39,6 +42,17 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
         syncVoucherReminders(studentId);
         loadExpiringVouchers(studentId).then(setExpiringVouchers);
     }, [studentId, tab]);
+
+    // v1.3: Tapau Buddy (live runs in my desasiswa, my own run, meals being brought to me)
+    const {
+        runs: tapauRuns, mine: tapau, reload: reloadTapau, chat, openChat, closeChat, unread, newMessage,
+    } = useTapau(studentId);
+    useEffect(() => onTapauReminderTapped(() => onTabChange?.('passes')), [onTabChange]);
+    const [offerFor, setOfferFor] = useState<string | null>(null); // reservation to start a run on
+    const offerTapau = useCallback((reservationId: string) => {
+        setOfferFor(reservationId);
+        onTabChange?.('passes');
+    }, [onTabChange]);
 
     const onReserved = useCallback(() => {
         setPassesRefreshKey((k) => k + 1);
@@ -95,10 +109,26 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
                     expiringVouchers={expiringVouchers}
                     onOpenVouchers={onTabChange ? openVouchers : undefined}
                     payForward={payForward}
+                    tapauRuns={tapauRuns}
+                    onTapauChanged={reloadTapau}
+                    tapauWaiting={tapau.cases.find((c) => !c.i_am_buddy && c.status === 'waiting') ?? null}
+                    tapauDebt={tapau.cases.find((c) => !c.i_am_buddy && c.owes) ?? null}
+                    onOpenPasses={onTabChange ? () => onTabChange('passes') : undefined}
+                    onOfferTapau={onTabChange && !tapau.hosting ? offerTapau : undefined}
                 />
             )}
             {tab === 'passes' && (
-                <MyClaimsScreen profile={profile} refreshKey={passesRefreshKey} onProfileChanged={reload} />
+                <MyClaimsScreen
+                    profile={profile}
+                    refreshKey={passesRefreshKey}
+                    onProfileChanged={reload}
+                    tapau={tapau}
+                    onTapauChanged={reloadTapau}
+                    offerFor={offerFor}
+                    onOfferFor={setOfferFor}
+                    tapauUnread={unread}
+                    onTapauChat={openChat}
+                />
             )}
             {tab === 'impact' && <SustainabilityNavigator studentId={profile?.id ?? null}
                                                           ecoPoints={Number(profile?.eco_points ?? 0)}
@@ -112,6 +142,7 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
                     onMembershipChanged={() => setMembershipKey((k) => k + 1)}
                 />
             )}
+            <TapauChatModal target={chat} newMessage={newMessage} onClose={closeChat} />
             {tab === 'profile' && <PreferencesScreen profile={profile} loading={loading} save={save} />}
         </View>
     );

@@ -1,3 +1,4 @@
+export { default as AppealBox } from './components/AppealBox';
 export { default as ReportIncidentScreen } from './screens/ReportIncidentScreen';
 export { default as AdminIncidentReviewScreen } from './screens/AdminIncidentReviewScreen';
 export { default as AllergenWarningModal } from './components/AllergenWarningModal';

@@ -23,6 +23,8 @@ import {
 } from '../../food-safety';
 import DesasiswaTeaser from '../../sustainability/components/DesasiswaTeaser';
 import { PayForwardStatus } from '../../membership/types';
+import TapauFeedCards from '../../tapau/components/TapauFeedCards';
+import { TapauCase, TapauRun } from '../../tapau/types';
 
 const LISTING_SELECT = '*, vendors(stall_name, campus_hub, halal_certified, is_suspended)';
 
@@ -36,17 +38,24 @@ interface Props {
     expiringVouchers?: { code: string; title: string; expiresAt: string }[]; // v1.2: expire within 2 days
     onOpenVouchers?: () => void;
     payForward?: PayForwardStatus | null; // v1.2: Pay Forward Day banner
+    tapauRuns?: TapauRun[]; // v1.3: neighbours collecting food right now
+    onTapauChanged?: () => void;
+    tapauWaiting?: TapauCase | null; // no-show report to answer
+    tapauDebt?: TapauCase | null; // unpaid meal: blocks reserving
+    onOpenPasses?: () => void;
+    onOfferTapau?: (reservationId: string) => void;
 }
 
 export default function SurplusFeedScreen({
     profile, onReserved, onOpenRanks, canReserve = null, onOpenPlan, onOpenPayForward, payForward = null,
-    expiringVouchers = [], onOpenVouchers,
+    expiringVouchers = [], onOpenVouchers, tapauRuns = [], onTapauChanged, onOfferTapau, tapauWaiting = null, tapauDebt = null, onOpenPasses,
 }: Props) {
     const [listings, setListings] = useState<FeedListing[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [reservingId, setReservingId] = useState<string | null>(null);
     const [pass, setPass] = useState<QrPass | null>(null);
+    const [passReservationId, setPassReservationId] = useState<string | null>(null);
     const [alertListing, setAlertListing] = useState<FeedListing | null>(null);
     const [, setTick] = useState(0); // re-render every 30s so countdowns + auto-expiry stay fresh
     const [teaserKey, setTeaserKey] = useState(0); // re-load the Desasiswa teaser on pull-to-refresh
@@ -153,6 +162,15 @@ export default function SurplusFeedScreen({
     }, [nonExpiredListings, search, price, hub, category, pickup, myDietOnly, profile]);
 
     function confirmReserve(listing: FeedListing) {
+        // v1.3: an unpaid tapau meal blocks reserving (the database enforces this too)
+        if (tapauDebt) {
+            Alert.alert(
+                `Pay ${tapauDebt.other_name} back first`,
+                `You owe RM${Number(tapauDebt.amount).toFixed(2)} for a meal they collected for you. See the Pass tab for when you can reserve again.`,
+                [{ text: 'Not now', style: 'cancel' }, ...(onOpenPasses ? [{ text: 'Open Pass tab', onPress: onOpenPasses }] : [])]
+            );
+            return;
+        }
         // v1.2: reserving needs an active subscription (the database enforces this too)
         if (canReserve === false) {
             Alert.alert(
@@ -244,6 +262,7 @@ export default function SurplusFeedScreen({
             return;
         }
 
+        setPassReservationId(reservationId ?? null);
         setPass({
             qrToken: token,
             itemName: listing.item_name,
@@ -356,6 +375,7 @@ export default function SurplusFeedScreen({
                             onRefresh={() => {
                                 setRefreshing(true);
                                 setTeaserKey((k) => k + 1);
+                                onTapauChanged?.();
                                 fetchListings();
                             }}
                         />
@@ -378,6 +398,20 @@ export default function SurplusFeedScreen({
                                     <Text style={styles.subBody}>RM1/month or RM10/year. Tap to see plans.</Text>
                                 </TouchableOpacity>
                             ) : null}
+                            <TapauFeedCards
+                                runs={tapauRuns}
+                                waiting={tapauWaiting}
+                                debt={tapauDebt}
+                                onOpenPasses={onOpenPasses}
+                                studentId={profile?.id ?? null}
+                                canReserve={canReserve}
+                                onOpenPlan={onOpenPlan}
+                                onJoined={() => {
+                                    onTapauChanged?.();
+                                    onReserved();
+                                    fetchListings();
+                                }}
+                            />
                             {payForward ? (
                                 // v1.2: always-visible Pay Forward card -> Plan > Pay Forward
                                 <TouchableOpacity style={styles.pfBanner} onPress={onOpenPayForward} disabled={!onOpenPayForward} activeOpacity={0.85}>
@@ -427,7 +461,14 @@ export default function SurplusFeedScreen({
                 />
             )}
 
-            <QrPassModal pass={pass} onClose={() => setPass(null)} />
+            <QrPassModal
+                pass={pass}
+                onClose={() => setPass(null)}
+                onTapau={onOfferTapau && passReservationId ? () => {
+                    setPass(null);
+                    onOfferTapau(passReservationId);
+                } : undefined}
+            />
             <AllergenWarningModal
                 visible={safetyModal.visible}
                 mode={safetyModal.mode}

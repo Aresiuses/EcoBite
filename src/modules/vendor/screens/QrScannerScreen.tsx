@@ -7,6 +7,8 @@ import { CameraView, useCameraPermissions } from 'expo-camera';
 import { supabase } from '../../../lib/supabase';
 import { Vendor } from '../../../types/database';
 import { parseVoucherCode } from '../../sustainability/constants';
+import { parseGroupCode, parseHandoverCode } from '../../tapau/codes';
+import VendorGroupModal from '../../tapau/components/VendorGroupModal';
 
 // v1.1: reward vouchers (QR-based points redemption)
 interface VoucherPreview {
@@ -67,6 +69,7 @@ export default function QrScannerScreen() {
     const [voucherReceipt, setVoucherReceipt] = useState<VoucherReceipt | null>(null);
     const lastScanRef = useRef<{ data: string; at: number } | null>(null);
     const [paymentInfo, setPaymentInfo] = useState<PaymentInfo | null>(null);
+    const [groupCode, setGroupCode] = useState<string | null>(null); // v1.3: Tapau Buddy group QR
 
     // v1.2: when a pickup pass is captured, look up how much the student should pay
     useEffect(() => {
@@ -88,7 +91,7 @@ export default function QrScannerScreen() {
             cancelled = true;
         };
     }, [scannedToken]);
-    const busy = !!scannedToken || verifying || !!receipt || !!voucher || lookingUpVoucher || !!voucherReceipt;
+    const busy = !!scannedToken || verifying || !!receipt || !!voucher || lookingUpVoucher || !!voucherReceipt || !!groupCode;
 
     useEffect(() => {
         fetchVendor();
@@ -117,8 +120,19 @@ export default function QrScannerScreen() {
         routeCode(data);
     }
 
-    // A scanned/typed code is either a reward voucher (EB-XXXXXX) or a meal pickup pass token.
+    // A scanned/typed code is a reward voucher (EB-XXXXXX), a Tapau Buddy group (TG-XXXXXXXX),
+    // or a meal pickup pass token.
     function routeCode(raw: string) {
+        const group = parseGroupCode(raw);
+        if (group) {
+            setGroupCode(group);
+            setManualToken('');
+            return;
+        }
+        if (parseHandoverCode(raw)) {
+            Alert.alert('Handover QR', "This QR is for the student's tapau buddy, not the stall. Ask for the group QR or a pickup pass.");
+            return;
+        }
         const voucherCode = parseVoucherCode(raw);
         if (voucherCode) {
             lookupVoucher(voucherCode);
@@ -263,6 +277,9 @@ export default function QrScannerScreen() {
                     </Text>
                 </TouchableOpacity>
             </View>
+
+            {/* v1.3: Tapau Buddy group pickup */}
+            <VendorGroupModal code={groupCode} onClose={() => setGroupCode(null)} />
 
             {/* Confirmation Sheet Modal (BYOC Check + Finalize) */}
             <Modal

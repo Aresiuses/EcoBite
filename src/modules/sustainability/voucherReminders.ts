@@ -4,6 +4,7 @@
 // vouchers never trigger a reminder.
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
+import { ensureChannel } from '../../lib/notificationChannel';
 import { supabase } from '../../lib/supabase';
 
 const CHANNEL_ID = 'voucher-reminders';
@@ -20,22 +21,12 @@ Notifications.setNotificationHandler({
     }),
 });
 
-let channelReady = false;
-
-async function ensureChannel() {
-    if (channelReady || Platform.OS !== 'android') return;
-    await Notifications.setNotificationChannelAsync(CHANNEL_ID, {
-        name: 'Voucher reminders',
-        description: 'Reminders before your EcoBite reward vouchers expire',
-        importance: Notifications.AndroidImportance.HIGH,
-    });
-    channelReady = true;
-}
+const voucherChannel = () => ensureChannel(CHANNEL_ID, 'Voucher reminders', 'Reminders before your EcoBite reward vouchers expire');
 
 /** Asks for notification permission once (Android 13+ needs the channel first). Returns true if allowed. */
 export async function ensureReminderPermission(): Promise<boolean> {
     try {
-        await ensureChannel();
+        await voucherChannel();
         const current = await Notifications.getPermissionsAsync();
         if (current.granted) return true;
         if (!current.canAskAgain) return false;
@@ -72,6 +63,7 @@ interface OpenVoucher {
  * Safe to call often (on app open, after redeeming, after a voucher is used).
  */
 export async function syncVoucherReminders(studentId: string): Promise<void> {
+    if (Platform.OS === 'web') return; // browsers have no phone notifications
     try {
         const allowed = await ensureReminderPermission();
 
@@ -96,6 +88,7 @@ export async function syncVoucherReminders(studentId: string): Promise<void> {
             return;
         }
 
+        const channelId = await voucherChannel();
         const now = Date.now();
         for (const v of (data ?? []) as unknown as OpenVoucher[]) {
             const expires = new Date(v.expires_at).getTime();
@@ -122,7 +115,7 @@ export async function syncVoucherReminders(studentId: string): Promise<void> {
                     trigger: {
                         type: Notifications.SchedulableTriggerInputTypes.DATE,
                         date: new Date(r.at),
-                        channelId: CHANNEL_ID,
+                        channelId,
                     },
                 });
             }

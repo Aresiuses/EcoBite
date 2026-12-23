@@ -224,12 +224,12 @@ begin
          where id = v_vendor_id;
         v_suspended := true;
         v_reason := 'demerits';
-    elsif p_decision = 'dismissed'
-          and coalesce(v_suspended, false)
+    elsif coalesce(v_suspended, false)
           and coalesce(v_reason, '') <> 'demerits'
           and v_open_reporters < 2 then
-        -- Same rule as the original function: on dismissal, lift a hold once fewer than
-        -- 2 different students have open reports (last 30 days), if under the demerit limit.
+        -- Lift a "pending review" hold once fewer than 2 different students have open reports
+        -- (last 30 days), if under the demerit limit. Upheld reports count as reviewed too:
+        -- before v1.3 only a dismissal lifted the hold, so a stall could stay stuck after its review.
         update public.vendors
            set is_suspended = false, suspension_reason = null, suspended_at = null
          where id = v_vendor_id;

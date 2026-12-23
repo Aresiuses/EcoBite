@@ -5,7 +5,9 @@ import {
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Session } from '@supabase/supabase-js';
+import './src/lib/webAlert'; // pop-ups in the browser
 import { supabase } from './src/lib/supabase';
+import AdminPanel from './src/modules/admin/AdminPanel';
 import AuthScreen from './src/modules/auth/AuthScreen';
 import VendorProfileScreen from './src/modules/vendor/screens/VendorProfileScreen';
 import QuickDropScreen from './src/modules/vendor/screens/QuickDropScreen';
@@ -13,13 +15,9 @@ import ActiveListingsScreen from './src/modules/vendor/screens/ActiveListingScre
 import QrScannerScreen from './src/modules/vendor/screens/QrScannerScreen';
 import WasteAnalyticsScreen from './src/modules/vendor/screens/WasteAnalyticsScreen';
 import StudentNavigator, { StudentTab } from './src/modules/student/StudentNavigator';
-import AdminRewardsNavigator from './src/modules/sustainability/AdminRewardsNavigator';
-import { AdminIncidentReviewScreen } from './src/modules/food-safety';
-import AdminFinanceScreen from './src/modules/membership/admin/AdminFinanceScreen';
 
 type Role = 'student' | 'vendor' | 'admin';
 type VendorTab = 'quick-drop' | 'inventory' | 'scan' | 'analytics' | 'profile';
-type StaffTab = VendorTab | 'rewards' | 'incidents' | 'finance'; // admin-only: rewards (UC-SU08), reports, finance (v1.2)
 
 interface TabConfig<K extends string> {
     key: K;
@@ -34,14 +32,6 @@ const VENDOR_TABS: TabConfig<VendorTab>[] = [
     { key: 'scan', label: 'Scan QR', activeIcon: 'qr-code', inactiveIcon: 'qr-code-outline' },
     { key: 'analytics', label: 'Stats', activeIcon: 'bar-chart', inactiveIcon: 'bar-chart-outline' },
     { key: 'profile', label: 'Stall', activeIcon: 'storefront', inactiveIcon: 'storefront-outline' },
-];
-
-// Admins see the vendor tabs plus the reward store manager (Sustainability module, UC-SU08).
-const ADMIN_TABS: TabConfig<StaffTab>[] = [
-    ...VENDOR_TABS,
-    { key: 'rewards', label: 'Rewards', activeIcon: 'gift', inactiveIcon: 'gift-outline' },
-    {key: 'incidents', label: 'Reports', activeIcon: 'shield-checkmark', inactiveIcon: 'shield-checkmark-outline'},
-    { key: 'finance', label: 'Finance', activeIcon: 'cash', inactiveIcon: 'cash-outline' },
 ];
 
 const STUDENT_TABS: TabConfig<StudentTab>[] = [
@@ -98,7 +88,7 @@ export default function App() {
     const [session, setSession] = useState<Session | null>(null);
     const [role, setRole] = useState<Role | null>(null);
     const [roleLoading, setRoleLoading] = useState(false);
-    const [vendorTab, setVendorTab] = useState<StaffTab>('quick-drop');
+    const [vendorTab, setVendorTab] = useState<VendorTab>('quick-drop');
     const [studentTab, setStudentTab] = useState<StudentTab>('feed');
 
     useEffect(() => {
@@ -143,6 +133,15 @@ export default function App() {
         );
     }
 
+    // v1.3: admins get their own panel, on a phone or in a browser
+    if (role === 'admin') {
+        return (
+            <SafeAreaView style={styles.safeArea}>
+                <AdminPanel email={session.user.email} onLogout={() => supabase.auth.signOut()} />
+            </SafeAreaView>
+        );
+    }
+
     const isStudent = role === 'student';
 
     return (
@@ -155,7 +154,7 @@ export default function App() {
                     </View>
                     <View style={{ flex: 1 }}>
                         <Text style={styles.brandTitle}>
-                            {isStudent ? 'EcoBite' : role === 'admin' ? 'EcoBite Admin' : 'EcoBite Vendor'}
+                            {isStudent ? 'EcoBite' : 'EcoBite Vendor'}
                         </Text>
                         <Text style={styles.userEmail} numberOfLines={1}>
                             {session.user.email}
@@ -180,9 +179,6 @@ export default function App() {
                         {vendorTab === 'scan' && <QrScannerScreen />}
                         {vendorTab === 'analytics' && <WasteAnalyticsScreen />}
                         {vendorTab === 'profile' && <VendorProfileScreen />}
-                        {vendorTab === 'rewards' && role === 'admin' && <AdminRewardsNavigator />}
-                        {vendorTab === 'incidents' && role === 'admin' && <AdminIncidentReviewScreen />}
-                        {vendorTab === 'finance' && role === 'admin' && <AdminFinanceScreen />}
                     </>
                 )}
             </View>
@@ -191,8 +187,8 @@ export default function App() {
             {isStudent ? (
                 <BottomTabBar tabs={STUDENT_TABS} activeTab={studentTab} onChange={setStudentTab} />
             ) : (
-                <BottomTabBar<StaffTab>
-                    tabs={role === 'admin' ? ADMIN_TABS : VENDOR_TABS}
+                <BottomTabBar<VendorTab>
+                    tabs={VENDOR_TABS}
                     activeTab={vendorTab}
                     onChange={setVendorTab}
                 />

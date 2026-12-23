@@ -84,7 +84,7 @@ export const LEGAL_DOCS: LegalDoc[] = [
             {
                 heading: '8. Suspension and termination',
                 body: [
-                    'EcoBite may suspend or close accounts that break these terms, misuse reservations, abuse rewards, or harm other users. Vendor stalls may be suspended under the demerit point system after upheld food-quality complaints.',
+                    'EcoBite may suspend or close accounts that break these terms, misuse reservations, abuse rewards, or harm other users. Vendor stalls may be suspended under the demerit point system after upheld food-quality complaints, or put on hold while several complaints are reviewed. A closed stall can appeal in the Drop tab, and again 3 days after a rejection. Tapau Buddy: if your buddy reports that you did not collect your meal, you have 24 hours to give a reason. The buddy can accept or dispute it, and an admin decides disputes. A missed handover without an accepted reason is an offence, and so is failing to deliver a meal you collected for someone. After an offence you cannot reserve any food for 3 days, or 7 days for a second offence, and a third suspends your account. You can appeal a suspension in the Pass tab. An admin reviews your explanation and history, and either reinstates the account or rejects the appeal with a reason. After a rejection you can appeal again in 3 days. If you owe a buddy for a meal, you must pay it back first, and the days are counted from when the buddy confirms the payment. Smaller problems, such as a handover QR that nobody scanned or a second accepted reason within 30 days, give a warning, and two warnings count as one offence. Each warning removes 10 eco-points and each offence removes 20. Offences and warnings expire after 90 days.',
                 ],
             },
             {
@@ -208,7 +208,7 @@ export const LEGAL_DOCS: LegalDoc[] = [
             {
                 heading: 'What we collect',
                 body: [
-                    'Account details (name, USM email, role, desasiswa), food preferences and allergies you choose to add, reservations and pickups, eco-points and rewards, subscription and donation records, reports and ratings you submit, and vendor stall details.',
+                    'Account details (name, USM email, role, desasiswa), food preferences and allergies you choose to add, reservations and pickups, eco-points and rewards, subscription and donation records, reports and ratings you submit, Tapau Buddy chat messages, and vendor stall details.',
                 ],
             },
             {
@@ -220,7 +220,7 @@ export const LEGAL_DOCS: LegalDoc[] = [
             {
                 heading: 'Sharing',
                 body: [
-                    'Vendors see the reservation details needed to hand over food. Admins see what they need to review reports, refunds and payouts. We do not sell personal data. Data is stored with our database provider (Supabase).',
+                    'Vendors see the reservation details needed to hand over food. Admins see what they need to review reports, refunds and payouts. We do not sell personal data. Data is stored with our database provider (Supabase). Tapau Buddy chats are visible to the people in that run, and to an admin if a handover is disputed.',
                 ],
             },
             {

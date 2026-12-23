@@ -6,7 +6,7 @@
 // Supabase returns it as an OBJECT, not an array. Reading it as feedback[0] always gave undefined,
 // so "Rate pickup" kept showing after rating. Same for reports: the screen never checked whether the
 // student had already reported a meal. Both are now hidden once done.
-import React, { useCallback, useEffect, useMemo, useState } from 'react';
+import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
     View, Text, SectionList, StyleSheet, TouchableOpacity, RefreshControl, ActivityIndicator, Alert,
 } from 'react-native';
@@ -18,6 +18,10 @@ import { Reservation, StudentProfile } from '../types';
 import { formatDeadline, formatPrice, minutesLeft, openDirections } from '../utils';
 import { Modal } from 'react-native';
 import { ReportIncidentScreen } from '../../food-safety';
+import OfferTapauModal from '../../tapau/components/OfferTapauModal';
+import TapauCodeModal from '../../tapau/components/TapauCodeModal';
+import TapauPanel from '../../tapau/components/TapauPanel';
+import { MyTapau } from '../../tapau/types';
 
 const RESERVATION_SELECT =
     '*, listings(*, vendors(stall_name, campus_hub, halal_certified)), reservation_feedback(rating, comment)';
@@ -26,6 +30,13 @@ interface Props {
     profile: StudentProfile | null;
     refreshKey: number; // bumped by the navigator after a new reservation
     onProfileChanged: () => void; // re-load profile so CO2/points totals refresh after a claim
+    // v1.3 Tapau Buddy
+    tapau: MyTapau;
+    onTapauChanged: () => void;
+    offerFor: string | null; // reservation the student wants to start a run on
+    onOfferFor: (reservationId: string | null) => void;
+    tapauUnread: Record<string, number>;
+    onTapauChat: (runId: string) => void;
 }
 
 type FeedbackRow = { rating: number; comment: string | null };
@@ -54,7 +65,13 @@ function statusLabel(r: Reservation): { text: string; color: string } {
     return { text: 'Not collected', color: COLORS.red }; // 'expired', or still 'pending' past pickup_deadline
 }
 
-export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }: Props) {
+export default function MyClaimsScreen({
+    profile, refreshKey, onProfileChanged, tapau, onTapauChanged, offerFor, onOfferFor, tapauUnread, onTapauChat,
+}: Props) {
+    const [groupQrOpen, setGroupQrOpen] = useState(false);
+    const openRun = tapau.hosting?.status === 'open' ? tapau.hosting : null;
+    const tapauRef = useRef(tapau);
+    tapauRef.current = tapau;
     const [reservations, setReservations] = useState<Reservation[]>([]);
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
@@ -132,9 +149,13 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
                 { event: 'UPDATE', schema: 'public', table: 'reservations', filter: `student_id=eq.${profile.id}` },
                 (payload) => {
                     fetchReservations();
-                    if ((payload.new as { status?: string }).status === 'claimed') {
+                    const row = payload.new as { id?: string; status?: string };
+                    if (row.status === 'claimed') {
                         setPass(null);
+                        setGroupQrOpen(false);
                         onProfileChanged();
+                        // Collected by a tapau buddy: useTapau says where to meet instead
+                        if (tapauRef.current.joined.some((j) => j.reservation_id === row.id)) return;
                         Alert.alert('Enjoy your meal! 🌱', 'Your claim was verified. Check your CO₂ savings below.');
                     }
                 }
@@ -183,9 +204,11 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
     }
 
     function confirmCancel(r: Reservation) {
+        const hosting = openRun?.reservation_id === r.id && openRun.members.length > 0;
         Alert.alert(
             'Cancel this reservation?',
-            `${r.listings?.item_name ?? 'This meal'} will go back to the feed for other students.`,
+            `${r.listings?.item_name ?? 'This meal'} will go back to the feed for other students.${
+                hosting ? ' Your tapau run ends too, and the students who joined must collect their own meals.' : ''}`,
             [
                 { text: 'Keep it', style: 'cancel' },
                 { text: 'Cancel reservation', style: 'destructive', onPress: () => cancelReservation(r) },
@@ -202,11 +225,17 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
             return;
         }
         fetchReservations();
+        onTapauChanged();
         Alert.alert('Cancelled', 'Your portion has been released for other students.');
     }
 
     function openPass(r: Reservation) {
         if (!r.listings) return;
+        // While a run is open, the vendor must scan the group QR so everyone's meal is included
+        if (openRun?.reservation_id === r.id) {
+            setGroupQrOpen(true);
+            return;
+        }
         setPass({
             qrToken: r.qr_token,
             itemName: r.listings.item_name,
@@ -221,6 +250,8 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
         const date = new Date(item.claimed_at ?? item.created_at);
 
         if (section.title === 'Active passes') {
+            const isRun = openRun?.reservation_id === item.id;
+            const broughtBy = tapau.joined.find((j) => j.reservation_id === item.id && j.status === 'joined');
             return (
                 <View style={[styles.card, styles.activeCard]}>
                     <TouchableOpacity style={{ flex: 1 }} onPress={() => openPass(item)}>
@@ -230,10 +261,18 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
                         {covered[item.id] ? (
                             <Text style={styles.covered}>💚 Covered by Pay Forward · pay RM0 at the counter</Text>
                         ) : null}
+                        {broughtBy ? (
+                            <Text style={styles.tapau}>🛍️ {broughtBy.host_name} is bringing this. Your own pass is a backup.</Text>
+                        ) : null}
+                        {!openRun && !broughtBy && minutesLeft(item.pickup_deadline) > 1 ? (
+                            <TouchableOpacity onPress={() => onOfferFor(item.id)} hitSlop={6}>
+                                <Text style={styles.tapau}>🛍️ I can tapau for others ›</Text>
+                            </TouchableOpacity>
+                        ) : null}
                     </TouchableOpacity>
                     <View style={styles.activeActions}>
                         <TouchableOpacity onPress={() => openPass(item)} hitSlop={8}>
-                            <Text style={styles.showQr}>Show QR ›</Text>
+                            <Text style={styles.showQr}>{isRun ? 'Group QR ›' : 'Show QR ›'}</Text>
                         </TouchableOpacity>
                         <TouchableOpacity onPress={() => openDirections(l?.vendors?.campus_hub)} hitSlop={8}>
                             <Text style={styles.directions}>📍 Directions</Text>
@@ -323,10 +362,20 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
                             setRefreshing(true);
                             fetchReservations();
                             onProfileChanged();
+                            onTapauChanged();
                         }}
                     />
                 }
                 ListHeaderComponent={
+                    <View>
+                    <TapauPanel
+                        tapau={tapau}
+                        onChanged={onTapauChanged}
+                        onDelivered={onProfileChanged}
+                        onShowGroupQr={() => setGroupQrOpen(true)}
+                        unread={tapauUnread}
+                        onChat={onTapauChat}
+                    />
                     <View style={styles.summary}>
                         <View style={styles.stat}>
                             <Text style={styles.statValue}>{claimedCount}</Text>
@@ -340,6 +389,7 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
                             <Text style={styles.statValue}>{profile?.eco_points ?? 0}</Text>
                             <Text style={styles.statLabel}>Eco-points</Text>
                         </View>
+                    </View>
                     </View>
                 }
                 renderSectionHeader={({ section }) => (
@@ -360,6 +410,14 @@ export default function MyClaimsScreen({ profile, refreshKey, onProfileChanged }
             />
 
             <QrPassModal pass={pass} onClose={() => setPass(null)} />
+            <OfferTapauModal reservationId={offerFor} onClose={() => onOfferFor(null)} onOffered={onTapauChanged} />
+            <TapauCodeModal
+                code={groupQrOpen ? openRun?.code ?? null : null}
+                kicker="GROUP QR"
+                title={openRun ? `${openRun.members.length + 1} × ${openRun.item_name}` : ''}
+                hint="Show this to the vendor once. It covers your meal and everyone who joined."
+                onClose={() => setGroupQrOpen(false)}
+            />
             <RatingModal
                 visible={!!rateTarget}
                 itemName={rateTarget?.listings?.item_name ?? ''}
@@ -437,6 +495,7 @@ const styles = StyleSheet.create({
     impact: { fontSize: 12, color: COLORS.green, fontWeight: '600', marginTop: 6 },
     rated: { fontSize: 13, color: '#f59e0b', marginTop: 6 },
     reported: { fontSize: 12, color: COLORS.red, fontWeight: '600', marginTop: 8 },
+    tapau: { fontSize: 13, color: '#6d28d9', fontWeight: '700', marginTop: 6 },
     covered: { fontSize: 12, color: '#db2777', fontWeight: '700', marginTop: 4 },
     rateBtn: {
         alignSelf: 'flex-start',

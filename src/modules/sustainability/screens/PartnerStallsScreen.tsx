@@ -1,6 +1,8 @@
 // v1.2 Admin: reward partner stalls. Each desasiswa has one partner stall that holds item
 // rewards (containers, straws, merch). Admin sees every vendor grouped by desasiswa, invites
 // one per desasiswa, and the vendor accepts or declines in their Stall tab.
+// v1.3: a stall belongs to the desasiswa its cafeteria serves unless the admin set one, so choosing a
+// desasiswa shows every stall there, who the partner is, and the stalls elsewhere that could be chosen.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
 import {
     View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, RefreshControl, Modal, ActivityIndicator,
@@ -25,6 +27,20 @@ interface PartnerRow {
 }
 
 const UNASSIGNED = 'Not set';
+
+/** Which desasiswa each cafeteria serves (names from VendorProfileScreen's USM_CAFETERIA_HUBS). */
+const HUB_DESASISWA: Record<string, string[]> = {
+    'Cafeteria Restu Saujana': ['Restu', 'Saujana'],
+    'Cafeteria Bakti Permai': ['Bakti Permai'],
+    'Cafeteria Indah Kembara': ['Indah Kembara'],
+    'Cafeteria Tekun': ['Tekun'],
+    'Cafeteria Aman Damai': ['Aman Damai'],
+};
+
+function locatedIn(v: VendorRow): string[] {
+    if (v.desasiswa) return [v.desasiswa]; // the admin's or vendor's own choice wins
+    return HUB_DESASISWA[v.campus_hub ?? ''] ?? [];
+}
 
 export default function PartnerStallsScreen() {
     const [vendors, setVendors] = useState<VendorRow[]>([]);
@@ -53,14 +69,29 @@ export default function PartnerStallsScreen() {
     }, [load]);
 
     const groups = useMemo(() => {
-        const keys = filter === 'All' ? [...DESASISWA_LIST, UNASSIGNED] : [filter];
-        return keys
-            .map((k) => ({
-                key: k,
-                rows: vendors.filter((v) => (k === UNASSIGNED ? !v.desasiswa : v.desasiswa === k)),
-                partner: partners.find((p) => p.desasiswa === k),
-            }))
-            .filter((g) => filter !== 'All' || g.rows.length > 0 || g.key !== UNASSIGNED);
+        const partnerOf = (d: string) => partners.find((p) => p.desasiswa === d);
+        // The partner stall first, then by name
+        const sorted = (rows: VendorRow[], d: string) => [...rows].sort((a, b) => {
+            const first = partnerOf(d)?.vendor_id;
+            return Number(b.vendor_id === first) - Number(a.vendor_id === first) || a.stall_name.localeCompare(b.stall_name);
+        });
+        // A partner can come from another desasiswa: list it here too, or it would seem to be missing
+        const here = (d: string) => sorted(vendors.filter((v) => locatedIn(v).includes(d) || partnerOf(d)?.vendor_id === v.vendor_id), d);
+
+        if (filter === UNASSIGNED) {
+            return [{ key: UNASSIGNED, title: 'No desasiswa', rows: vendors.filter((v) => locatedIn(v).length === 0), target: null }];
+        }
+        if (filter !== 'All') {
+            const rows = here(filter);
+            return [
+                { key: filter, title: `Stalls in ${filter}`, rows, target: filter },
+                { key: 'other', title: 'Other stalls you can choose', rows: sorted(vendors.filter((v) => !rows.includes(v)), filter), target: filter },
+            ];
+        }
+        return [
+            ...DESASISWA_LIST.map((d) => ({ key: d, title: `Desasiswa ${d}`, rows: here(d), target: d as string | null })),
+            { key: UNASSIGNED, title: 'No desasiswa', rows: vendors.filter((v) => locatedIn(v).length === 0), target: null },
+        ].filter((g) => g.key !== UNASSIGNED || g.rows.length > 0);
     }, [vendors, partners, filter]);
 
     const stallName = (id: string) => vendors.find((v) => v.vendor_id === id)?.stall_name ?? 'Stall';
@@ -126,12 +157,12 @@ export default function PartnerStallsScreen() {
                     const p = partners.find((x) => x.desasiswa === d);
                     const tone = !p ? styles.ovNone : p.status === 'accepted' ? styles.ovOk : p.status === 'invited' ? styles.ovWait : styles.ovNo;
                     return (
-                        <View key={d} style={[styles.ovItem, tone]}>
+                        <TouchableOpacity key={d} style={[styles.ovItem, tone, filter === d && { borderColor: COLORS.green, borderWidth: 2 }]} onPress={() => setFilter(d)}>
                             <Text style={styles.ovName}>{d}</Text>
                             <Text style={styles.ovStatus} numberOfLines={1}>
                                 {!p ? 'No partner' : p.status === 'accepted' ? stallName(p.vendor_id) : p.status === 'invited' ? 'Waiting…' : 'Declined'}
                             </Text>
-                        </View>
+                        </TouchableOpacity>
                     );
                 })}
             </View>
@@ -145,47 +176,60 @@ export default function PartnerStallsScreen() {
                 ))}
             </ScrollView>
 
-            {groups.map((g) => (
-                <View key={g.key} style={{ marginBottom: 14 }}>
-                    <View style={styles.groupHead}>
-                        <Text style={styles.groupTitle}>{g.key === UNASSIGNED ? 'Desasiswa not set' : `Desasiswa ${g.key}`}</Text>
-                        {g.partner && g.key !== UNASSIGNED && (
-                            <TouchableOpacity onPress={() => removePartner(g.key)}>
-                                <Text style={styles.removeText}>Remove partner</Text>
-                            </TouchableOpacity>
+            {groups.map((g) => {
+                const partner = g.target ? partners.find((p) => p.desasiswa === g.target) : undefined;
+                return (
+                    <View key={g.key} style={{ marginBottom: 18 }}>
+                        <View style={styles.groupHead}>
+                            <Text style={styles.groupTitle}>{g.title} ({g.rows.length})</Text>
+                            {partner && g.key !== 'other' && (
+                                <TouchableOpacity onPress={() => removePartner(g.target!)}>
+                                    <Text style={styles.removeText}>Remove partner</Text>
+                                </TouchableOpacity>
+                            )}
+                        </View>
+                        {g.rows.length === 0 && (
+                            <Text style={styles.empty}>{g.key === 'other' ? 'No other stalls.' : 'No stalls here yet.'}</Text>
                         )}
+                        {g.rows.map((v) => {
+                            const status = partner?.vendor_id === v.vendor_id ? partner.status : null;
+                            const elsewhere = v.partner_for.filter((x) => x.endsWith(':accepted')).map((x) => x.split(':')[0]).filter((d) => d !== g.target);
+                            return (
+                                <View key={v.vendor_id} style={[styles.card, status === 'accepted' && styles.cardPartner]}>
+                                    <View style={{ flex: 1 }}>
+                                        <Text style={styles.stall}>{v.stall_name}{v.is_suspended ? '  ⛔ suspended' : ''}</Text>
+                                        <Text style={styles.meta}>{v.campus_hub ?? 'No cafeteria set'}</Text>
+                                        {g.target ? (
+                                            <Text style={[styles.badge, status === 'accepted' ? styles.badgeOk : status === 'invited' ? styles.badgeWait : status === 'declined' ? styles.badgeNo : styles.badgeNone]}>
+                                                {status === 'accepted' ? `✓ Partner of ${g.target}`
+                                                    : status === 'invited' ? 'Invited, waiting for the vendor'
+                                                        : status === 'declined' ? 'Declined the invitation' : elsewhere.length > 0 ? `Not ${g.target}'s partner` : 'Not a partner'}
+                                            </Text>
+                                        ) : null}
+                                        {elsewhere.length > 0 && <Text style={styles.partnerFor}>{status === 'accepted' ? 'Also partner of' : 'Partner of'} {elsewhere.join(', ')}</Text>}
+                                    </View>
+                                    <View style={{ gap: 6, alignItems: 'flex-end' }}>
+                                        {status === 'accepted' || status === 'invited' ? null : (
+                                            <TouchableOpacity
+                                                style={[styles.smallBtn, v.is_suspended && { opacity: 0.4 }]}
+                                                // In a desasiswa we already know which one; otherwise ask
+                                                onPress={() => (g.target ? invite(v, g.target) : setInviting(v))}
+                                                disabled={v.is_suspended}
+                                            >
+                                                <Ionicons name="star-outline" size={14} color="#fff" />
+                                                <Text style={styles.smallBtnText}>{status === 'declined' ? 'Invite again' : 'Make partner'}</Text>
+                                            </TouchableOpacity>
+                                        )}
+                                        <TouchableOpacity onPress={() => setEditing(v)}>
+                                            <Text style={styles.linkText}>{v.desasiswa ? 'Change desasiswa' : 'Set desasiswa'}</Text>
+                                        </TouchableOpacity>
+                                    </View>
+                                </View>
+                            );
+                        })}
                     </View>
-                    {g.rows.length === 0 && <Text style={styles.empty}>No stalls here yet.</Text>}
-                    {g.rows.map((v) => {
-                        const isPartner = g.partner?.vendor_id === v.vendor_id;
-                        return (
-                            <View key={v.vendor_id} style={[styles.card, isPartner && g.partner?.status === 'accepted' && styles.cardPartner]}>
-                                <View style={{ flex: 1 }}>
-                                    <Text style={styles.stall}>{v.stall_name}{v.is_suspended ? '  ⛔ suspended' : ''}</Text>
-                                    <Text style={styles.meta}>{v.campus_hub ?? '—'}</Text>
-                                    {v.partner_for.length > 0 && (
-                                        <Text style={styles.partnerFor}>
-                                            {v.partner_for.map((x) => {
-                                                const [d, st] = x.split(':');
-                                                return `${d}: ${st === 'accepted' ? '✅ partner' : st === 'invited' ? '⏳ invited' : '✖ declined'}`;
-                                            }).join('  ·  ')}
-                                        </Text>
-                                    )}
-                                </View>
-                                <View style={{ gap: 6, alignItems: 'flex-end' }}>
-                                    <TouchableOpacity style={styles.smallBtn} onPress={() => setInviting(v)} disabled={v.is_suspended}>
-                                        <Ionicons name="star-outline" size={14} color="#fff" />
-                                        <Text style={styles.smallBtnText}>Make partner</Text>
-                                    </TouchableOpacity>
-                                    <TouchableOpacity onPress={() => setEditing(v)}>
-                                        <Text style={styles.linkText}>Set desasiswa</Text>
-                                    </TouchableOpacity>
-                                </View>
-                            </View>
-                        );
-                    })}
-                </View>
-            ))}
+                );
+            })}
 
             {/* Set a vendor's desasiswa */}
             <Modal visible={!!editing} transparent animationType="fade" onRequestClose={() => setEditing(null)}>
@@ -266,6 +310,11 @@ const styles = StyleSheet.create({
     cardPartner: { borderColor: COLORS.green, borderWidth: 2 },
     stall: { fontSize: 14, fontWeight: '800', color: COLORS.text },
     meta: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
+    badge: { alignSelf: 'flex-start', fontSize: 12, fontWeight: '700', borderRadius: 6, overflow: 'hidden', paddingHorizontal: 8, paddingVertical: 3, marginTop: 6 },
+    badgeOk: { backgroundColor: COLORS.greenLight, color: COLORS.greenDark },
+    badgeWait: { backgroundColor: '#fef3c7', color: '#92400e' },
+    badgeNo: { backgroundColor: '#fee2e2', color: '#b91c1c' },
+    badgeNone: { backgroundColor: '#f1f5f9', color: COLORS.muted },
     partnerFor: { fontSize: 11, color: COLORS.greenDark, fontWeight: '700', marginTop: 4 },
     smallBtn: { flexDirection: 'row', alignItems: 'center', gap: 4, backgroundColor: COLORS.green, borderRadius: 8, paddingVertical: 7, paddingHorizontal: 10 },
     smallBtnText: { color: '#fff', fontWeight: '800', fontSize: 12 },
