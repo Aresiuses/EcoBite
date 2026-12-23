@@ -1,10 +1,11 @@
 // Feed: "Arun is collecting from this stall, 3 places left". Only runs in the student's own desasiswa are returned.
 import React, { useState } from 'react';
-import { ActivityIndicator, Alert, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { AllergenWarningModal } from '../../food-safety';
+import { formatPrice } from '../../student/utils';
 import { joinRun } from '../joinRun';
 import { SCAN_RULE, rm, when } from '../codes';
-import { ts } from '../styles';
+import { Button, Card, CardLabel, IconLine, Notice, S, t, timeWords } from '../../../ui';
 import { TapauCase, TapauRun } from '../types';
 
 interface Props {
@@ -16,15 +17,20 @@ interface Props {
     waiting?: TapauCase | null; // a no-show report I haven't answered
     debt?: TapauCase | null; // a meal I still have to pay back
     onOpenPasses?: () => void;
+    onBlocked?: () => void; // set while I can't reserve: explains why instead of joining
 }
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-export default function TapauFeedCards({ runs, studentId, canReserve, onOpenPlan, onJoined, waiting, debt, onOpenPasses }: Props) {
+export default function TapauFeedCards({ runs, studentId, canReserve, onOpenPlan, onJoined, waiting, debt, onOpenPasses, onBlocked }: Props) {
     const [joining, setJoining] = useState<string | null>(null);
     const [warning, setWarning] = useState<{ mode: 'allergen' | 'dietary'; items: string[]; run: TapauRun } | null>(null);
 
     function ask(run: TapauRun) {
+        if (onBlocked) {
+            onBlocked();
+            return;
+        }
         if (canReserve === false) {
             Alert.alert('Subscribe to reserve', 'Joining a tapau run reserves a meal, which needs an EcoBite subscription.', [
                 { text: 'Not now', style: 'cancel' },
@@ -62,31 +68,37 @@ export default function TapauFeedCards({ runs, studentId, canReserve, onOpenPlan
     return (
         <View>
             {waiting ? (
-                <TouchableOpacity style={[ts.card, { backgroundColor: '#fef2f2', borderColor: '#fecaca' }]} onPress={onOpenPasses} disabled={!onOpenPasses}>
-                    <Text style={[ts.title, { color: '#b91c1c', marginTop: 0 }]}>You missed a handover</Text>
-                    <Text style={ts.body}>Give a reason before {when(waiting.due)}, or you can't reserve food for at least 3 days. Tap to answer.</Text>
-                </TouchableOpacity>
+                <Notice
+                    icon="alert-circle-outline" tone="danger" title="You missed a handover" onPress={onOpenPasses}
+                    text={`Give a reason before ${when(waiting.due)}, or you can't reserve food for at least 3 days. Tap to answer.`}
+                />
             ) : null}
             {debt ? (
-                <TouchableOpacity style={[ts.card, { backgroundColor: '#fef2f2', borderColor: '#fecaca' }]} onPress={onOpenPasses} disabled={!onOpenPasses}>
-                    <Text style={[ts.title, { color: '#b91c1c', marginTop: 0 }]}>Pay {debt.other_name} back {rm(debt.amount)}</Text>
-                    <Text style={ts.body}>You can't reserve food until they confirm it. Tap to chat with them.</Text>
-                </TouchableOpacity>
+                <Notice
+                    icon="cash-outline" tone="danger" title={`Pay ${debt.other_name} back ${rm(debt.amount)}`} onPress={onOpenPasses}
+                    text="You can't reserve food until they confirm it. Tap to chat with them."
+                />
             ) : null}
             {open.map((run) => (
-                <View key={run.run_id} style={ts.card}>
-                    <Text style={ts.kicker}>🛍️ TAPAU BUDDY · YOUR DESASISWA</Text>
-                    <Text style={ts.title}>{run.host_name} is collecting {run.item_name}</Text>
-                    <Text style={ts.body}>
-                        {run.stall_name}{run.campus_hub ? ` · ${run.campus_hub}` : ''} · {Number(run.price) > 0 ? rm(run.price) : 'FREE'}
-                    </Text>
-                    <Text style={ts.small}>
-                        Meet at {run.meeting_point} · {run.slots_left} {run.slots_left === 1 ? 'place' : 'places'} left · join before {clock(run.collect_by)}
-                    </Text>
-                    <TouchableOpacity style={ts.btn} onPress={() => ask(run)} disabled={joining !== null}>
-                        {joining === run.run_id ? <ActivityIndicator color="#fff" /> : <Text style={ts.btnText}>Tapau one for me</Text>}
-                    </TouchableOpacity>
-                </View>
+                <Card key={run.run_id} tone="outlined">
+                    <CardLabel
+                        icon="bag-handle"
+                        label={`${run.host_name} is collecting, ${run.slots_left} ${run.slots_left === 1 ? 'spot' : 'spots'} left`}
+                    />
+                    <View style={styles.top}>
+                        <Text style={[t.title, { flex: 1 }]}>{run.item_name}</Text>
+                        <Text style={t.price}>{formatPrice(Number(run.price))}</Text>
+                    </View>
+                    <IconLine icon="storefront-outline">{run.stall_name}{run.campus_hub ? `, ${run.campus_hub}` : ''}</IconLine>
+                    <IconLine icon="people-outline">Meet at {run.meeting_point}, in your desasiswa</IconLine>
+                    <IconLine icon="time-outline">
+                        {timeWords(new Date(run.collect_by).getTime() - Date.now())}, join before {clock(run.collect_by)}
+                    </IconLine>
+                    <Button
+                        style={{ marginTop: S.lg }} label="Tapau one for me" onPress={() => ask(run)} unavailable={!!onBlocked}
+                        loading={joining === run.run_id} disabled={joining !== null}
+                    />
+                </Card>
             ))}
             <AllergenWarningModal
                 visible={!!warning}
@@ -102,3 +114,7 @@ export default function TapauFeedCards({ runs, studentId, canReserve, onOpenPlan
         </View>
     );
 }
+
+const styles = StyleSheet.create({
+    top: { flexDirection: 'row', alignItems: 'flex-start', gap: S.md, marginBottom: S.xs },
+});

@@ -1,7 +1,6 @@
 import React from 'react';
-import { Modal, Text, TouchableOpacity, View } from 'react-native';
-import QRCode from 'react-native-qrcode-svg';
-import { ts } from '../styles';
+import { Text } from 'react-native';
+import { Button, CardLabel, QrPanel, S, Sheet, t } from '../../../ui';
 
 interface Props {
     code: string | null; // null = closed
@@ -14,19 +13,16 @@ interface Props {
 /** One sheet for both QR types: the group QR (for the vendor) and the handover QR (for the buddy). */
 export default function TapauCodeModal({ code, kicker, title, hint, onClose }: Props) {
     return (
-        <Modal visible={!!code} transparent animationType="slide" onRequestClose={onClose}>
-            <View style={ts.backdrop}>
-                {code ? (
-                    <View style={ts.sheet}>
-                        <Text style={[ts.kicker, { textAlign: 'center' }]}>{kicker}</Text>
-                        <Text style={[ts.title, { textAlign: 'center' }]}>{title}</Text>
-                        <View style={ts.qrBox}><QRCode value={code} size={200} /></View>
-                        <Text style={ts.code}>{code}</Text>
-                        <Text style={[ts.body, { textAlign: 'center' }]}>{hint}</Text>
-                        <TouchableOpacity style={ts.btn} onPress={onClose}><Text style={ts.btnText}>Done</Text></TouchableOpacity>
-                    </View>
-                ) : null}
-            </View>
-        </Modal>
+        <Sheet visible={!!code} onClose={onClose}>
+            {code ? (
+                <>
+                    <CardLabel icon="bag-handle" label={kicker} />
+                    <Text style={t.title}>{title}</Text>
+                    <QrPanel value={code} code={code} />
+                    <Text style={[t.body, { textAlign: 'center', marginBottom: S.lg }]}>{hint}</Text>
+                    <Button label="Done" onPress={onClose} />
+                </>
+            ) : null}
+        </Sheet>
     );
 }

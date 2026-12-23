@@ -1,9 +1,9 @@
 // Pass tab: missed handovers that still need an answer, a decision or a repayment.
 import React, { useState } from 'react';
-import { Alert, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { supabase } from '../../../lib/supabase';
 import { reasonLabel, rm, when } from '../codes';
-import { T, ts } from '../styles';
+import { Button, Card, CardLabel, S, Tag, t } from '../../../ui';
 import { TapauCase } from '../types';
 
 interface Props {
@@ -62,27 +62,26 @@ export default function TapauCases({ cases, onChanged, onExplain, renderChat }: 
     return (
         <View>
             {cases.map((c) => (
-                <View key={c.member_id} style={[ts.card, { backgroundColor: '#fffbeb', borderColor: '#fde68a' }]}>
-                    <Text style={[ts.kicker, { color: '#b45309' }]}>MISSED HANDOVER · {c.item_name}</Text>
-                    <Text style={ts.body}>{describe(c)}</Text>
-                    {renderChat(c.run_id)}
-                    {!c.i_am_buddy && c.status === 'waiting' ? (
-                        <TouchableOpacity style={ts.btn} onPress={() => onExplain(c)}><Text style={ts.btnText}>Give a reason</Text></TouchableOpacity>
+                <Card key={c.member_id}>
+                    <CardLabel icon="alert-circle" label={c.item_name} right={<Tag tone="warning" label="Missed handover" />} />
+                    <Text style={t.body}>{describe(c)}</Text>
+                    {!c.i_am_buddy && c.owes && c.status !== 'resolved' ? (
+                        <Text style={[t.strong, { marginTop: S.sm }]}>You still owe {c.other_name} {rm(c.amount)}. You can't reserve any food until they confirm it.</Text>
                     ) : null}
-                    {c.i_am_buddy && c.status === 'given' ? (
-                        <View style={ts.row}>
-                            <TouchableOpacity style={[ts.btn, { flex: 1 }]} disabled={busy} onPress={() => respond(c, true)}><Text style={ts.btnText}>Accept</Text></TouchableOpacity>
-                            <TouchableOpacity style={[ts.btn, { flex: 1, backgroundColor: T.red }]} disabled={busy} onPress={() => respond(c, false)}><Text style={ts.btnText}>Dispute</Text></TouchableOpacity>
-                        </View>
-                    ) : null}
-                    {c.owes ? (
-                        c.i_am_buddy ? (
-                            <TouchableOpacity style={ts.ghost} disabled={busy} onPress={() => repaid(c)}>
-                                <Text style={{ color: T.purple, fontWeight: '700' }}>They paid me back {rm(c.amount)}</Text>
-                            </TouchableOpacity>
-                        ) : c.status !== 'resolved' ? <Text style={ts.small}>You still owe {c.other_name} {rm(c.amount)}. You can't reserve any food until they confirm it.</Text> : null
-                    ) : null}
-                </View>
+                    <View style={{ gap: S.sm, marginTop: S.md }}>
+                        {!c.i_am_buddy && c.status === 'waiting' ? <Button label="Give a reason" onPress={() => onExplain(c)} /> : null}
+                        {c.i_am_buddy && c.status === 'given' ? (
+                            <View style={{ flexDirection: 'row', gap: S.sm }}>
+                                <Button style={{ flex: 1 }} label="Accept" disabled={busy} onPress={() => respond(c, true)} />
+                                <Button style={{ flex: 1 }} kind="danger" label="Dispute" disabled={busy} onPress={() => respond(c, false)} />
+                            </View>
+                        ) : null}
+                        {renderChat(c.run_id)}
+                        {c.owes && c.i_am_buddy ? (
+                            <Button kind="quiet" label={`They paid me back ${rm(c.amount)}`} disabled={busy} onPress={() => repaid(c)} />
+                        ) : null}
+                    </View>
+                </Card>
             ))}
         </View>
     );
