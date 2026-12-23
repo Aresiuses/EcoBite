@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import {
     View, Text, TextInput, TouchableOpacity, StyleSheet,
-    Alert, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView
+    Alert, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Image
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../lib/supabase';
@@ -104,9 +104,12 @@ export default function AuthScreen() {
             behavior={Platform.OS === 'ios' ? 'padding' : undefined}
         >
             <ScrollView contentContainerStyle={styles.container}>
-                <View style={styles.brandBox}>
-                    <Text style={styles.logoText}>EcoBite</Text>
-                    <Text style={styles.tagline}>USM Closed-Loop Surplus Food Redistribution</Text>
+                <View style={styles.logoContainer}>
+                    <Image
+                        source={require('../../../assets/ecobite-logo.png')}
+                        style={styles.logo}
+                        resizeMode="contain"
+                    />
                 </View>
 
                 <View style={styles.card}>
@@ -247,4 +250,6 @@ const styles = StyleSheet.create({
     agreeLink: { color: '#16a34a', fontWeight: '700', textDecorationLine: 'underline' },
     switchModeBtn: { marginTop: 14, alignItems: 'center' },
     switchModeText: { color: '#16a34a', fontWeight: '600', fontSize: 14 },
+    logoContainer: {alignItems: 'center', marginBottom: 16,},
+    logo: { width: 170, height: 170,},
 });

@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import {
     SafeAreaView, View, Text, TouchableOpacity,
-    StyleSheet, Platform, StatusBar, ActivityIndicator
+    StyleSheet, Platform, StatusBar, ActivityIndicator, Image
 } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { Session } from '@supabase/supabase-js';
@@ -149,9 +149,11 @@ export default function App() {
             {/* Polished Top Header Bar */}
             <View style={styles.topBar}>
                 <View style={styles.brandGroup}>
-                    <View style={styles.brandBadge}>
-                        <Ionicons name="leaf" size={14} color="#fff" />
-                    </View>
+                    <Image
+                        source={require('./assets/ecobite-logo.png')}
+                        style={styles.brandLogo}
+                        resizeMode="contain"
+                    />
                     <View style={{ flex: 1 }}>
                         <Text style={styles.brandTitle}>
                             {isStudent ? 'EcoBite' : 'EcoBite Vendor'}
@@ -225,13 +227,11 @@ const styles = StyleSheet.create({
         flex: 1,
         marginRight: 10,
     },
-    brandBadge: {
-        width: 30,
-        height: 30,
+    brandLogo: {
+        width: 38,
+        height: 38,
         borderRadius: 8,
-        backgroundColor: '#16a34a',
-        alignItems: 'center',
-        justifyContent: 'center',
+        backgroundColor: '#ffffff',
     },
     brandTitle: {
         fontSize: 15,
