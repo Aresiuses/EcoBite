@@ -25,10 +25,11 @@ typography:
   title: { fontFamily: Fredoka, fontWeight: 600, fontSize: 20, lineHeight: 26 }
   price: { fontFamily: Fredoka, fontWeight: 600, fontSize: 24, lineHeight: 30 }
   button: { fontFamily: Fredoka, fontWeight: 600, fontSize: 17, lineHeight: 22 }
-  body: { fontFamily: Atkinson Hyperlegible Next, fontWeight: 400, fontSize: 15, lineHeight: 22 }
-  strong: { fontFamily: Atkinson Hyperlegible Next, fontWeight: 700, fontSize: 15, lineHeight: 22 }
-  small: { fontFamily: Atkinson Hyperlegible Next, fontWeight: 400, fontSize: 13, lineHeight: 18 }
-  tab: { fontFamily: Atkinson Hyperlegible Next, fontWeight: 600, fontSize: 12, lineHeight: 16 }
+  body: { fontFamily: EcoBite Text, fontWeight: 400, fontSize: 15, lineHeight: 22 }
+  strong: { fontFamily: EcoBite Text, fontWeight: 700, fontSize: 15, lineHeight: 22 }
+  small: { fontFamily: EcoBite Text, fontWeight: 400, fontSize: 13, lineHeight: 18 }
+  code: { fontFamily: Atkinson Hyperlegible Next, fontWeight: 700, fontSize: 15, lineHeight: 22 }
+  tab: { fontFamily: EcoBite Text, fontWeight: 600, fontSize: 12, lineHeight: 16 }
 rounded: { tag: 6, control: 14, card: 18, sheet: 24, pill: 999 }
 spacing: { xs: 4, sm: 8, md: 12, lg: 16, xl: 24, xxl: 32 }
 ---
@@ -74,12 +75,12 @@ Rules
 |---|---|---|
 | `ground` | `#EDF4E6` | Page background: a light banana-leaf green |
 | `card` | `#FFFFFF` | Things you can read or act on; always behind QR codes |
-| `ink` | `#123B2E` | Text, selected chips and tabs, admin side menu |
+| `ink` | `#123B2E` | Text, selected chips and segments, admin side menu |
 | `inkSoft` | `#4C6459` | Secondary text, on `ground` or `card` only |
 | `line` / `field` | `#CFDDC6` / `#7C9186` | Dividers / input borders |
 | `action` | `#137A3B` | Buttons and links: "you can press this" |
 | `leaf` | `#199849` | Time strip with plenty of time, good results in charts. Not for text |
-| `leafTint` | `#D8EDCF` | Good news and safe tags: Halal, Active, Accepted |
+| `leafTint` | `#D8EDCF` | Good news and safe tags (Halal, Active, Accepted), and the selected bottom tab |
 | `kunyit` | `#F17E14` | Running out: time, waiting counts, unsold food in charts |
 | `kunyitText` / `kunyitTint` | `#8A4300` / `#FFE0C7` | Warning text / warning background |
 | `tray` / `trayTint` | `#FFD966` / `#FFF6D9` | A meal that is already yours: passes, and meals a buddy is bringing you |
@@ -101,7 +102,7 @@ Contrast, calculated with the WCAG formula (4.5 is the minimum for normal text):
 
 For comparison, today's white on `#16a34a` buttons is 3.30, which fails.
 
-Not allowed because they fail: white on `kunyit`, `action` or `inkSoft` text on `tray`, `action`
+Not allowed because they fail: white on `kunyit`, `action` text on `tray`, `action`
 text on `leafTint`, `leaf` as text.
 
 Orange and yellow are kept apart on purpose. The yellow is more lemon and the orange is deeper than
@@ -122,7 +123,8 @@ still make sense.
 | Food anyone can reserve | none, the food name leads | none | White, no outline |
 | A meal I reserved | "Your meal" with "Reserved by you" | Ticket | Filled `tray` yellow |
 | Another student's run I can join | "Ali is collecting, 2 spots left" | Bag | White with a dark outline |
-| A meal a buddy is bringing me | "Your meal" with "Ali is bringing this" | Ticket, then bag | Filled `tray` yellow |
+| A run I am carrying | "Your tapau run" | Bag | White with a dark outline |
+| A meal a buddy is bringing me | "Your meal" with "Being collected for you" or "Ready for you" | Ticket, then bag | Filled `tray` yellow |
 
 ## 5. Type
 
@@ -131,7 +133,10 @@ still make sense.
 - **Atkinson Hyperlegible Next** (400, 600, 700) for everything else. It was designed by the
   Braille Institute so similar characters are easy to tell apart. That matters here because people
   read out codes like `TH-1A2B3C` and `EB-1A2B3C` at a counter.
-- Eight styles only (see the top of this file). They replace the 16 font sizes used today.
+- **No slashed zeros in prices, points, dates or totals.** Normal text uses `assets/fonts/EcoBiteText-*.ttf`:
+  the same Atkinson font with a plain 0 (its licence, kept beside it, allows this). The original font,
+  with its slashed 0, is used only by the `code` style, for codes such as `TH-1A2B3C`.
+- Nine styles only (see the top of this file). They replace the 16 font sizes used today.
   Smallest text is 12, for tab labels only. Today 52 styles are 11 or smaller.
 - Sentence case. No all-caps labels above headings ("TAPAU BUDDY", "DEMO PAYMENT"): same words,
   normal case.
@@ -141,9 +146,14 @@ still make sense.
 ## 6. Space, shape, depth
 
 - Spacing: 4, 8, 12, 16, 24, 32. Screen edge 16 on phones, 28 on desktop.
-- Corners by role: tag 6, button and input 14, card 18, sheet 24, chip fully round.
+- Corners by role: tag 6, button and input 14, card 18, sheet 24, chip fully round,
+  selected bottom tab 16.
 - Flat. White cards on the green ground need no border and no shadow. Only sheets and pop-ups
   sit above the page, using a dark backdrop. No gradients, glow or glass.
+- The selected bottom tab is a light `leafTint` pill with a dark filled icon and a bold label. No heavy
+  dark block.
+- A button that is blocked for a reason (not just busy) looks unavailable: `ground` fill, grey outline and
+  a lock. It can still be pressed, and pressing it says why.
 - Every touch area is at least 44 × 44; main buttons are 48 high.
 
 ## 7. Icons and words
@@ -188,10 +198,16 @@ Nothing loops. Reduced-motion settings are respected.
 
 **Login.** Logo, then the form directly on the ground. Role choice as two large options.
 
-**Feed.** Search and price chips, then notices you must act on (missed handover, money owed,
-voucher expiring, subscribe), then the campus row, then Tapau runs, then food.
+**Feed.** Search and price chips, then the campus row, then notices you must act on (voucher
+expiring, subscribe, missed handover, money owed), then Tapau runs, then food. The campus row comes
+before the notices so that it never needs scrolling.
 
-The **campus row** is one slim row, visible without scrolling: my desasiswa's rank on the left and a
+When reserving is blocked, that comes first of all: "You can reserve again on 26 Dec, 4:27 pm" or "Your
+account is suspended", opening the Pass tab. Every Reserve and Tapau button then looks unavailable and
+explains why when pressed. While a meal is still unpaid the waiting days have not started, so the
+"Pay Ali back" notice shows instead of a date.
+
+The **campus row** is one slim row of two lines, visible without scrolling: my desasiswa's rank on the left and a
 Pay Forward link on the right. It uses the leaderboard and pool data the Feed already loads. The
 leaderboard has no points per desasiswa, so the row shows what the ranking is really based on:
 "Restu is 2nd" with "0.42 kg CO₂e per resident". The full Desasiswa race and Pay Forward cards stay
