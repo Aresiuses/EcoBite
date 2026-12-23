@@ -113,6 +113,7 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
                     onTapauChanged={reloadTapau}
                     tapauWaiting={tapau.cases.find((c) => !c.i_am_buddy && c.status === 'waiting') ?? null}
                     tapauDebt={tapau.cases.find((c) => !c.i_am_buddy && c.owes) ?? null}
+                    tapauStanding={tapau.standing}
                     onOpenPasses={onTabChange ? () => onTabChange('passes') : undefined}
                     onOfferTapau={onTabChange && !tapau.hosting ? offerTapau : undefined}
                 />

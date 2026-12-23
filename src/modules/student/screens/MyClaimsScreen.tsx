@@ -7,21 +7,21 @@
 // so "Rate pickup" kept showing after rating. Same for reports: the screen never checked whether the
 // student had already reported a meal. Both are now hidden once done.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-    View, Text, SectionList, StyleSheet, TouchableOpacity, RefreshControl, ActivityIndicator, Alert,
-} from 'react-native';
+import { View, Text, SectionList, StyleSheet, RefreshControl, Alert, Modal, Platform, Pressable } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
 import QrPassModal, { QrPass } from '../components/QrPassModal';
 import RatingModal from '../components/RatingModal';
-import { COLORS } from '../constants';
 import { Reservation, StudentProfile } from '../types';
 import { formatDeadline, formatPrice, minutesLeft, openDirections } from '../utils';
-import { Modal } from 'react-native';
 import { ReportIncidentScreen } from '../../food-safety';
 import OfferTapauModal from '../../tapau/components/OfferTapauModal';
 import TapauCodeModal from '../../tapau/components/TapauCodeModal';
 import TapauPanel from '../../tapau/components/TapauPanel';
 import { MyTapau } from '../../tapau/types';
+import {
+    Button, C, Card, CardLabel, EmptyState, IconLine, IconName, LoadingCards, S, StatRow, Tag, TagRow, TimeStrip, Tone, page, t,
+} from '../../../ui';
 
 const RESERVATION_SELECT =
     '*, listings(*, vendors(stall_name, campus_hub, halal_certified)), reservation_feedback(rating, comment)';
@@ -50,19 +50,19 @@ function getFeedback(r: Reservation): FeedbackRow | null {
 }
 
 function reportLabel(status: string | null): string {
-    if (status === 'upheld') return '🚩 Reported · upheld by admin';
-    if (status === 'dismissed') return '🚩 Reported · reviewed, no action';
-    return '🚩 Reported · under review';
+    if (status === 'upheld') return 'Reported, upheld by admin';
+    if (status === 'dismissed') return 'Reported, reviewed, no action';
+    return 'Reported, under review';
 }
 
 function isActive(r: Reservation): boolean {
     return r.status === 'pending' && minutesLeft(r.pickup_deadline) >= 0;
 }
 
-function statusLabel(r: Reservation): { text: string; color: string } {
-    if (r.status === 'claimed') return { text: 'Collected', color: COLORS.green };
-    if (r.status === 'cancelled') return { text: 'Cancelled', color: COLORS.muted };
-    return { text: 'Not collected', color: COLORS.red }; // 'expired', or still 'pending' past pickup_deadline
+function statusLabel(r: Reservation): { text: string; tone: Tone; icon: IconName } {
+    if (r.status === 'claimed') return { text: 'Collected', tone: 'good', icon: 'checkmark-circle' };
+    if (r.status === 'cancelled') return { text: 'Cancelled', tone: 'neutral', icon: 'remove-circle' };
+    return { text: 'Not collected', tone: 'danger', icon: 'close-circle' }; // 'expired', or still 'pending' past pickup_deadline
 }
 
 export default function MyClaimsScreen({
@@ -253,107 +253,93 @@ export default function MyClaimsScreen({
             const isRun = openRun?.reservation_id === item.id;
             const broughtBy = tapau.joined.find((j) => j.reservation_id === item.id && j.status === 'joined');
             return (
-                <View style={[styles.card, styles.activeCard]}>
-                    <TouchableOpacity style={{ flex: 1 }} onPress={() => openPass(item)}>
-                        <Text style={styles.item}>{l?.item_name}</Text>
-                        <Text style={styles.sub}>{l?.vendors?.stall_name} · {l?.vendors?.campus_hub}</Text>
-                        <Text style={styles.deadline}>Collect before {formatDeadline(item.pickup_deadline)} ({minutesLeft(item.pickup_deadline)} min left)</Text>
-                        {covered[item.id] ? (
-                            <Text style={styles.covered}>💚 Covered by Pay Forward · pay RM0 at the counter</Text>
+                <Card tone="tray">
+                    <Pressable onPress={() => openPass(item)}>
+                        <CardLabel icon="ticket" label="Your meal" right={<Tag tone="onTray" label="Reserved by you" />} />
+                        <Text style={t.title}>{l?.item_name}</Text>
+                        <Text style={[t.body, { marginBottom: S.md }]}>{l?.vendors?.stall_name}, {l?.vendors?.campus_hub}</Text>
+                        <TimeStrip
+                            onTray from={item.created_at} until={item.pickup_deadline}
+                            note={`Collect before ${formatDeadline(item.pickup_deadline)}`}
+                        />
+                        {covered[item.id] || broughtBy ? (
+                            <View style={{ marginTop: S.sm }}>
+                                {covered[item.id] ? <IconLine icon="heart">Covered by Pay Forward, pay RM0 at the counter</IconLine> : null}
+                                {broughtBy ? <IconLine icon="bag-handle">{broughtBy.host_name} is bringing this. Your own pass is a backup.</IconLine> : null}
+                            </View>
                         ) : null}
-                        {broughtBy ? (
-                            <Text style={styles.tapau}>🛍️ {broughtBy.host_name} is bringing this. Your own pass is a backup.</Text>
-                        ) : null}
+                    </Pressable>
+                    <View style={styles.actions}>
+                        <Button icon="qr-code-outline" label={isRun ? 'Group QR' : 'Show QR'} onPress={() => openPass(item)} />
                         {!openRun && !broughtBy && minutesLeft(item.pickup_deadline) > 1 ? (
-                            <TouchableOpacity onPress={() => onOfferFor(item.id)} hitSlop={6}>
-                                <Text style={styles.tapau}>🛍️ I can tapau for others ›</Text>
-                            </TouchableOpacity>
+                            <Button kind="outline" onTray icon="bag-handle-outline" label="I can tapau for others" onPress={() => onOfferFor(item.id)} />
                         ) : null}
-                    </TouchableOpacity>
-                    <View style={styles.activeActions}>
-                        <TouchableOpacity onPress={() => openPass(item)} hitSlop={8}>
-                            <Text style={styles.showQr}>{isRun ? 'Group QR ›' : 'Show QR ›'}</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={() => openDirections(l?.vendors?.campus_hub)} hitSlop={8}>
-                            <Text style={styles.directions}>📍 Directions</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                            style={styles.cancelBtn}
-                            onPress={() => confirmCancel(item)}
-                            disabled={cancellingId === item.id}
-                        >
-                            {cancellingId === item.id ? (
-                                <ActivityIndicator size="small" color={COLORS.red} />
-                            ) : (
-                                <Text style={styles.cancelText}>Cancel</Text>
-                            )}
-                        </TouchableOpacity>
+                        <View style={styles.links}>
+                            <Button kind="quiet" onTray icon="location-outline" label="Directions" onPress={() => openDirections(l?.vendors?.campus_hub)} />
+                            <Button kind="quietDanger" onTray label="Cancel" loading={cancellingId === item.id} onPress={() => confirmCancel(item)} />
+                        </View>
                     </View>
-                </View>
+                </Card>
             );
         }
 
         const status = statusLabel(item);
         const feedback = getFeedback(item);
         const reportStatus = item.id in reports ? reports[item.id] : undefined;
+        const collected = item.status === 'claimed';
         return (
-            <View style={styles.card}>
-                <View style={{ flex: 1 }}>
-                    <View style={styles.rowBetween}>
-                        <Text style={styles.item}>{l?.item_name ?? 'Listing removed'}</Text>
-                        <Text style={[styles.status, { color: status.color }]}>{status.text}</Text>
+            <Card bitten={collected}>
+                <Text style={[t.title, collected && { paddingRight: 52 }]}>{l?.item_name ?? 'Listing removed'}</Text>
+                <Text style={t.body}>
+                    {[l?.vendors?.stall_name, l ? formatPrice(l.discounted_price) : ''].filter(Boolean).join(', ')}
+                </Text>
+                <Text style={[t.small, { color: C.inkSoft }]}>
+                    {date.toLocaleDateString()} {date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
+                </Text>
+
+                <TagRow style={{ marginTop: S.md }}>
+                    <Tag label={status.text} tone={status.tone} icon={status.icon} />
+                    {collected ? (
+                        <>
+                            <Tag icon="leaf-outline" label={item.co2_prevented_kg != null ? `${Number(item.co2_prevented_kg).toFixed(2)} kg CO₂e saved` : 'CO₂e saved'} />
+                            {item.points_awarded != null ? <Tag icon="star-outline" label={`+${item.points_awarded} pts`} /> : null}
+                            {item.byoc_verified ? <Tag icon="cube-outline" label="BYOC" /> : null}
+                        </>
+                    ) : null}
+                </TagRow>
+                {covered[item.id] ? <IconLine icon="heart">Paid by Pay Forward (RM{covered[item.id].toFixed(2)})</IconLine> : null}
+
+                {collected && feedback ? (
+                    <View style={{ marginTop: S.md }}>
+                        <View style={{ flexDirection: 'row' }} accessible accessibilityLabel={`You rated this ${feedback.rating} out of 5`}>
+                            {[1, 2, 3, 4, 5].map((n) => <Ionicons key={n} name={n <= feedback.rating ? 'star' : 'star-outline'} size={18} color={C.ink} />)}
+                        </View>
+                        {feedback.comment ? <Text style={t.body}>"{feedback.comment}"</Text> : null}
                     </View>
-                    <Text style={styles.sub}>
-                        {l?.vendors?.stall_name ?? ''} · {l ? formatPrice(l.discounted_price) : ''} ·{' '}
-                        {date.toLocaleDateString()} {date.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </Text>
-
-                    {covered[item.id] ? (
-                        <Text style={styles.covered}>💚 Paid by Pay Forward (RM{covered[item.id].toFixed(2)})</Text>
-                    ) : null}
-                    {item.status === 'claimed' ? (
-                        <Text style={styles.impact}>
-                            🌍 {item.co2_prevented_kg != null ? `${Number(item.co2_prevented_kg).toFixed(2)} kg CO₂e saved` : 'CO₂e saved'}
-                            {item.points_awarded != null ? `  ·  +${item.points_awarded} pts` : ''}
-                            {item.byoc_verified ? '  ·  🥡 BYOC' : ''}
-                        </Text>
-                    ) : null}
-
-                    {item.status === 'claimed' ? (
-                        feedback ? (
-                            <Text style={styles.rated}>
-                                {'★'.repeat(feedback.rating)}{'☆'.repeat(5 - feedback.rating)}
-                                {feedback.comment ? `  "${feedback.comment}"` : ''}
-                            </Text>
-                        ) : (
-                            <TouchableOpacity style={styles.rateBtn} onPress={() => setRateTarget(item)}>
-                                <Text style={styles.rateText}>Rate pickup</Text>
-                            </TouchableOpacity>
-                        )
-                    ) : null}
-                    {item.status === 'claimed' && reportStatus !== undefined ? (
-                        <Text style={styles.reported}>{reportLabel(reportStatus)}</Text>
-                    ) : item.status === 'claimed' && item.listings?.vendor_id ? (
-                        <TouchableOpacity
-                            style={[styles.rateBtn, { borderColor: COLORS.red, marginTop: 6 }]}
-                            onPress={() => setReportTarget(item)}
-                        >
-                            <Text style={[styles.rateText, { color: COLORS.red }]}>Report food issue</Text>
-                        </TouchableOpacity>
-                    ) : null}
-                </View>
-            </View>
+                ) : null}
+                {collected && reportStatus !== undefined ? (
+                    <IconLine icon="flag" color={C.cili}>{reportLabel(reportStatus)}</IconLine>
+                ) : null}
+                {collected && (!feedback || (reportStatus === undefined && item.listings?.vendor_id)) ? (
+                    <View style={styles.actions}>
+                        {!feedback ? <Button kind="outline" label="Rate pickup" onPress={() => setRateTarget(item)} /> : null}
+                        {reportStatus === undefined && item.listings?.vendor_id ? (
+                            <Button kind="quietDanger" label="Report food issue" onPress={() => setReportTarget(item)} />
+                        ) : null}
+                    </View>
+                ) : null}
+            </Card>
         );
     }
 
-    if (loading) return <ActivityIndicator style={{ marginTop: 40 }} color={COLORS.green} />;
+    if (loading) return <View style={[styles.container, styles.list]}><LoadingCards /></View>;
 
     return (
         <View style={styles.container}>
             <SectionList
                 sections={sections}
                 keyExtractor={(r) => r.id}
-                contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+                contentContainerStyle={styles.list}
                 stickySectionHeadersEnabled={false}
                 refreshControl={
                     <RefreshControl
@@ -367,7 +353,6 @@ export default function MyClaimsScreen({
                     />
                 }
                 ListHeaderComponent={
-                    <View>
                     <TapauPanel
                         tapau={tapau}
                         onChanged={onTapauChanged}
@@ -376,34 +361,27 @@ export default function MyClaimsScreen({
                         unread={tapauUnread}
                         onChat={onTapauChat}
                     />
-                    <View style={styles.summary}>
-                        <View style={styles.stat}>
-                            <Text style={styles.statValue}>{claimedCount}</Text>
-                            <Text style={styles.statLabel}>Meals rescued</Text>
-                        </View>
-                        <View style={styles.stat}>
-                            <Text style={styles.statValue}>{Number(profile?.total_co2_saved_kg ?? 0).toFixed(1)}</Text>
-                            <Text style={styles.statLabel}>kg CO₂e saved</Text>
-                        </View>
-                        <View style={styles.stat}>
-                            <Text style={styles.statValue}>{profile?.eco_points ?? 0}</Text>
-                            <Text style={styles.statLabel}>Eco-points</Text>
-                        </View>
-                    </View>
-                    </View>
                 }
                 renderSectionHeader={({ section }) => (
-                    <Text style={styles.sectionTitle}>
-                        {section.title} ({sections.find((s) => s.title === section.title)?.data.length ?? 0})
-                    </Text>
+                    <View>
+                        {/* The totals sit between the passes to use now and the meals already eaten */}
+                        {section.title === 'History' ? (
+                            <Card style={{ marginTop: S.md, paddingVertical: S.sm }}>
+                                <StatRow label="Meals rescued" value={String(claimedCount)} />
+                                <StatRow label="CO₂e saved" value={`${Number(profile?.total_co2_saved_kg ?? 0).toFixed(1)} kg`} />
+                                <StatRow label="Eco-points" value={String(profile?.eco_points ?? 0)} last />
+                            </Card>
+                        ) : null}
+                        <Text style={styles.sectionTitle} accessibilityRole="header">
+                            {section.title} ({sections.find((s) => s.title === section.title)?.data.length ?? 0})
+                        </Text>
+                    </View>
                 )}
                 renderSectionFooter={({ section }) =>
                     (sections.find((s) => s.title === section.title)?.data.length ?? 0) === 0 ? (
-                        <Text style={styles.emptyText}>
-                            {section.title === 'Active passes'
-                                ? 'No active passes. Reserve something from the feed!'
-                                : 'Your claimed meals will appear here.'}
-                        </Text>
+                        section.title === 'Active passes'
+                            ? <EmptyState title="No active passes." text="Reserve something from the feed!" />
+                            : <EmptyState title="Your claimed meals will appear here." />
                     ) : null
                 }
                 renderItem={renderItem}
@@ -413,7 +391,7 @@ export default function MyClaimsScreen({
             <OfferTapauModal reservationId={offerFor} onClose={() => onOfferFor(null)} onOffered={onTapauChanged} />
             <TapauCodeModal
                 code={groupQrOpen ? openRun?.code ?? null : null}
-                kicker="GROUP QR"
+                kicker="Group QR"
                 title={openRun ? `${openRun.members.length + 1} × ${openRun.item_name}` : ''}
                 hint="Show this to the vendor once. It covers your meal and everyone who joined."
                 onClose={() => setGroupQrOpen(false)}
@@ -426,10 +404,11 @@ export default function MyClaimsScreen({
                 onClose={() => setRateTarget(null)}
             />
             <Modal visible={!!reportTarget} animationType="slide" onRequestClose={() => setReportTarget(null)}>
-                <View style={{ flex: 1, backgroundColor: '#fff', paddingTop: 44 }}>
-                    <TouchableOpacity onPress={() => setReportTarget(null)} style={{ paddingHorizontal: 20, paddingBottom: 8 }}>
-                        <Text style={{ color: COLORS.muted, fontWeight: '700', fontSize: 15 }}>← Back</Text>
-                    </TouchableOpacity>
+                <View style={{ flex: 1, backgroundColor: C.card, paddingTop: Platform.OS === 'web' ? S.md : 44 }}>
+                    <Button
+                        kind="quiet" icon="arrow-back" label="Back" onPress={() => setReportTarget(null)}
+                        style={{ alignSelf: 'flex-start', marginHorizontal: S.md }}
+                    />
                     {reportTarget && reportTarget.listings?.vendor_id ? (
                         <ReportIncidentScreen
                             reservationId={reportTarget.id}
@@ -451,61 +430,9 @@ export default function MyClaimsScreen({
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: COLORS.bg },
-    summary: {
-        flexDirection: 'row',
-        backgroundColor: COLORS.green,
-        borderRadius: 14,
-        paddingVertical: 16,
-        marginBottom: 8,
-    },
-    stat: { flex: 1, alignItems: 'center' },
-    statValue: { color: '#fff', fontSize: 22, fontWeight: '800' },
-    statLabel: { color: COLORS.greenLight, fontSize: 11, marginTop: 2 },
-    sectionTitle: { fontSize: 14, fontWeight: '800', color: '#334155', marginTop: 14, marginBottom: 8 },
-    card: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: COLORS.card,
-        borderRadius: 12,
-        padding: 14,
-        marginBottom: 10,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-    },
-    activeCard: { borderColor: COLORS.green, borderWidth: 2 },
-    rowBetween: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    item: { fontSize: 16, fontWeight: '700', color: COLORS.text, flexShrink: 1 },
-    sub: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
-    deadline: { fontSize: 13, color: COLORS.red, fontWeight: '700', marginTop: 4 },
-    showQr: { color: COLORS.green, fontWeight: '800', fontSize: 14 },
-    directions: { color: COLORS.green, fontWeight: '700', fontSize: 12 },
-    activeActions: { alignItems: 'flex-end', marginLeft: 10, gap: 10 },
-    cancelBtn: {
-        borderWidth: 1,
-        borderColor: COLORS.red,
-        borderRadius: 8,
-        paddingVertical: 5,
-        paddingHorizontal: 10,
-        minWidth: 64,
-        alignItems: 'center',
-    },
-    cancelText: { color: COLORS.red, fontWeight: '700', fontSize: 12 },
-    status: { fontSize: 12, fontWeight: '700' },
-    impact: { fontSize: 12, color: COLORS.green, fontWeight: '600', marginTop: 6 },
-    rated: { fontSize: 13, color: '#f59e0b', marginTop: 6 },
-    reported: { fontSize: 12, color: COLORS.red, fontWeight: '600', marginTop: 8 },
-    tapau: { fontSize: 13, color: '#6d28d9', fontWeight: '700', marginTop: 6 },
-    covered: { fontSize: 12, color: '#db2777', fontWeight: '700', marginTop: 4 },
-    rateBtn: {
-        alignSelf: 'flex-start',
-        borderWidth: 1,
-        borderColor: COLORS.green,
-        borderRadius: 8,
-        paddingVertical: 6,
-        paddingHorizontal: 12,
-        marginTop: 8,
-    },
-    rateText: { color: COLORS.green, fontWeight: '700', fontSize: 13 },
-    emptyText: { color: COLORS.muted, fontSize: 13, marginBottom: 6 },
+    container: { flex: 1, backgroundColor: C.ground },
+    list: { ...page, padding: S.lg, paddingBottom: S.xxl },
+    sectionTitle: { ...StyleSheet.flatten(t.title), marginTop: S.xs, marginBottom: S.md },
+    actions: { gap: S.sm, marginTop: S.lg },
+    links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between' },
 });

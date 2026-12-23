@@ -3,28 +3,30 @@
 // UC-S05: Atomic reservation via reserve_surplus_food RPC -> QR pass.
 // Search: find food by dish name, stall, hub or food type.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import {
-    View, Text, FlatList, ScrollView, StyleSheet, RefreshControl,
-    ActivityIndicator, Alert, TouchableOpacity, Switch, TextInput,
-} from 'react-native';
+import { View, Text, FlatList, StyleSheet, RefreshControl, Alert, Pressable } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
-import Chip from '../components/Chip';
+import CampusRow from '../components/CampusRow';
 import ListingCard from '../components/ListingCard';
+import PayForwardCard from '../components/PayForwardCard';
 import QrPassModal, { QrPass } from '../components/QrPassModal';
 import {
-    CAMPUS_HUBS, COLORS, FOOD_CATEGORIES, PICKUP_FILTERS, PRICE_FILTERS, PickupFilter, PriceFilter,
+    CAMPUS_HUBS, FOOD_CATEGORIES, PICKUP_FILTERS, PRICE_FILTERS, PickupFilter, PriceFilter,
 } from '../constants';
 import { FeedListing, StudentProfile } from '../types';
 import {
     allergenConflicts, extractQrToken, formatPrice, matchesPreferences, meetsDiet, minutesLeft,
 } from '../utils';
 import {
-    useListingExpiry,  CountdownBadge,  safeReserve,  AllergenWarningModal,
+    useListingExpiry, safeReserve, AllergenWarningModal,
 } from '../../food-safety';
 import DesasiswaTeaser from '../../sustainability/components/DesasiswaTeaser';
+import { useDesasiswaRace } from '../../sustainability/useDesasiswaRace';
 import { PayForwardStatus } from '../../membership/types';
 import TapauFeedCards from '../../tapau/components/TapauFeedCards';
-import { TapauCase, TapauRun } from '../../tapau/types';
+import { when } from '../../tapau/codes';
+import { TapauCase, TapauRun, TapauStanding } from '../../tapau/types';
+import { Button, C, Chip, ChipRow, EmptyState, Field, LoadingCards, Notice, S, Sheet, SwitchRow, page, t } from '../../../ui';
 
 const LISTING_SELECT = '*, vendors(stall_name, campus_hub, halal_certified, is_suspended)';
 
@@ -42,13 +44,14 @@ interface Props {
     onTapauChanged?: () => void;
     tapauWaiting?: TapauCase | null; // no-show report to answer
     tapauDebt?: TapauCase | null; // unpaid meal: blocks reserving
+    tapauStanding?: TapauStanding | null; // suspended, or waiting after a missed handover
     onOpenPasses?: () => void;
     onOfferTapau?: (reservationId: string) => void;
 }
 
 export default function SurplusFeedScreen({
     profile, onReserved, onOpenRanks, canReserve = null, onOpenPlan, onOpenPayForward, payForward = null,
-    expiringVouchers = [], onOpenVouchers, tapauRuns = [], onTapauChanged, onOfferTapau, tapauWaiting = null, tapauDebt = null, onOpenPasses,
+    expiringVouchers = [], onOpenVouchers, tapauRuns = [], onTapauChanged, onOfferTapau, tapauWaiting = null, tapauDebt = null, tapauStanding = null, onOpenPasses,
 }: Props) {
     const [listings, setListings] = useState<FeedListing[]>([]);
     const [loading, setLoading] = useState(true);
@@ -58,7 +61,8 @@ export default function SurplusFeedScreen({
     const [passReservationId, setPassReservationId] = useState<string | null>(null);
     const [alertListing, setAlertListing] = useState<FeedListing | null>(null);
     const [, setTick] = useState(0); // re-render every 30s so countdowns + auto-expiry stay fresh
-    const [teaserKey, setTeaserKey] = useState(0); // re-load the Desasiswa teaser on pull-to-refresh
+    const [teaserKey, setTeaserKey] = useState(0); // re-load the Desasiswa race on pull-to-refresh
+    const race = useDesasiswaRace(teaserKey);
 
     // Search + filters
     const [search, setSearch] = useState('');
@@ -161,14 +165,32 @@ export default function SurplusFeedScreen({
         });
     }, [nonExpiredListings, search, price, hub, category, pickup, myDietOnly, profile]);
 
-    function confirmReserve(listing: FeedListing) {
-        // v1.3: an unpaid tapau meal blocks reserving (the database enforces this too)
-        if (tapauDebt) {
+    // Why reserving is blocked, in the order the database checks it (tapau_check_allowed): suspended, unpaid meal,
+    // waiting period. While a meal is unpaid the days have not started, so no date is shown then.
+    const suspended = !!tapauStanding?.suspended;
+    const until = tapauStanding?.no_reserve_until ?? null;
+    const waitingUntil = !suspended && !tapauDebt && until && new Date(until).getTime() > Date.now() ? until : null;
+    const blocked = suspended || !!tapauDebt || !!waitingUntil;
+
+    function explainBlocked() {
+        const buttons = [{ text: 'Not now', style: 'cancel' as const }, ...(onOpenPasses ? [{ text: 'Open Pass tab', onPress: onOpenPasses }] : [])];
+        if (suspended) {
+            Alert.alert('Your account is suspended', "You can't reserve food after repeated missed Tapau Buddy handovers. You can send an appeal in the Pass tab.", buttons);
+        } else if (tapauDebt) {
             Alert.alert(
                 `Pay ${tapauDebt.other_name} back first`,
                 `You owe RM${Number(tapauDebt.amount).toFixed(2)} for a meal they collected for you. See the Pass tab for when you can reserve again.`,
-                [{ text: 'Not now', style: 'cancel' }, ...(onOpenPasses ? [{ text: 'Open Pass tab', onPress: onOpenPasses }] : [])]
+                buttons
             );
+        } else if (waitingUntil) {
+            Alert.alert(`You can reserve again on ${when(waitingUntil)}`, "You missed a Tapau Buddy handover, so you can't reserve food until then.", buttons);
+        }
+    }
+
+    function confirmReserve(listing: FeedListing) {
+        // v1.3: a missed tapau handover can block reserving (the database enforces this too)
+        if (blocked) {
+            explainBlocked();
             return;
         }
         // v1.2: reserving needs an active subscription (the database enforces this too)
@@ -275,100 +297,93 @@ export default function SurplusFeedScreen({
     const activeFilterCount =
         (price !== 'all' ? 1 : 0) + (hub ? 1 : 0) + (category ? 1 : 0) + (pickup !== 'any' ? 1 : 0);
 
+    const payForwardCard = payForward ? <PayForwardCard status={payForward} onPress={onOpenPayForward} /> : null;
+
     return (
         <View style={styles.container}>
-            {alertListing ? (
-                <TouchableOpacity style={styles.alert} onPress={() => setAlertListing(null)}>
-                    <Text style={styles.alertTitle}>🔔 New surplus drop near you</Text>
-                    <Text style={styles.alertBody}>
-                        {alertListing.item_name} at {alertListing.vendors?.campus_hub},{' '}
-                        {formatPrice(alertListing.discounted_price)}, collect before{' '}
-                        {new Date(alertListing.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}
-                    </Text>
-                </TouchableOpacity>
-            ) : null}
+            <View style={styles.top}>
+                {alertListing ? (
+                    <Notice
+                        icon="notifications" tone="ink" live onPress={() => setAlertListing(null)}
+                        title="New surplus drop near you"
+                        text={`${alertListing.item_name} at ${alertListing.vendors?.campus_hub}, ${formatPrice(alertListing.discounted_price)}, collect before ${new Date(alertListing.expires_at).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}`}
+                    />
+                ) : null}
 
-            <View style={styles.searchBox}>
-                <Text style={styles.searchIcon}>🔍</Text>
-                <TextInput
-                    style={styles.searchInput}
+                <Field
+                    icon="search"
+                    accessibilityLabel="Search food, stall or cafeteria"
                     placeholder="Search food, stall or cafeteria…"
-                    placeholderTextColor={COLORS.muted}
                     value={search}
                     onChangeText={setSearch}
                     autoCorrect={false}
                     returnKeyType="search"
+                    right={search ? (
+                        <Pressable style={styles.clear} onPress={() => setSearch('')} accessibilityRole="button" accessibilityLabel="Clear search">
+                            <Ionicons name="close" size={22} color={C.ink} />
+                        </Pressable>
+                    ) : null}
                 />
-                {search ? (
-                    <TouchableOpacity onPress={() => setSearch('')} hitSlop={10}>
-                        <Text style={styles.searchClear}>✕</Text>
-                    </TouchableOpacity>
-                ) : null}
-            </View>
 
-            <View style={styles.filterHeader}>
-                <View style={styles.priceRow}>
-                    {PRICE_FILTERS.map((p) => (
-                        <Chip
-                            key={p}
-                            label={p === 'all' ? 'All' : p === 'free' ? 'Free' : 'Discounted'}
-                            active={price === p}
-                            onPress={() => setPrice(p)}
-                        />
-                    ))}
-                </View>
-                <TouchableOpacity onPress={() => setShowFilters(!showFilters)}>
-                    <Text style={styles.moreFilters}>
-                        Filters{activeFilterCount > 0 ? ` (${activeFilterCount})` : ''} {showFilters ? '▲' : '▼'}
-                    </Text>
-                </TouchableOpacity>
-            </View>
-
-            {showFilters ? (
-                <ScrollView style={styles.filterPanel} contentContainerStyle={{ paddingBottom: 8 }}>
-                    <Text style={styles.filterLabel}>Campus hub</Text>
-                    <View style={styles.wrap}>
-                        <Chip label="Any" active={!hub} onPress={() => setHub(null)} />
-                        {CAMPUS_HUBS.map((h) => (
-                            <Chip key={h} label={h.replace('Cafeteria ', '')} active={hub === h} onPress={() => setHub(h)} />
-                        ))}
-                    </View>
-                    <Text style={styles.filterLabel}>Food type</Text>
-                    <View style={styles.wrap}>
-                        <Chip label="Any" active={!category} onPress={() => setCategory(null)} />
-                        {FOOD_CATEGORIES.map((c) => (
-                            <Chip key={c} label={c} active={category === c} onPress={() => setCategory(c)} />
-                        ))}
-                    </View>
-                    <Text style={styles.filterLabel}>Time left to pick up</Text>
-                    <View style={styles.wrap}>
-                        {PICKUP_FILTERS.map((p) => (
+                <View style={styles.filters}>
+                    <ChipRow>
+                        {PRICE_FILTERS.map((p) => (
                             <Chip
                                 key={p}
-                                label={p === 'any' ? 'Any' : `${p}+ min`}
-                                active={pickup === p}
-                                onPress={() => setPickup(p)}
+                                label={p === 'all' ? 'All' : p === 'free' ? 'Free' : 'Discounted'}
+                                active={price === p}
+                                onPress={() => setPrice(p)}
                             />
                         ))}
-                    </View>
-                    <View style={styles.switchRow}>
-                        <Text style={styles.filterLabel}>Only show food that fits my diet</Text>
-                        <Switch
-                            value={myDietOnly}
-                            onValueChange={setMyDietOnly}
-                            trackColor={{ true: COLORS.green, false: COLORS.border }}
+                    </ChipRow>
+                    <Button
+                        kind="quiet" icon="options-outline"
+                        label={`Filters${activeFilterCount > 0 ? ` (${activeFilterCount})` : ''}`}
+                        onPress={() => setShowFilters(true)}
+                    />
+                </View>
+            </View>
+
+            <Sheet visible={showFilters} onClose={() => setShowFilters(false)}>
+                <Text style={t.title} accessibilityRole="header">Filters</Text>
+                <Text style={styles.filterLabel}>Campus hub</Text>
+                <ChipRow>
+                    <Chip label="Any" active={!hub} onPress={() => setHub(null)} />
+                    {CAMPUS_HUBS.map((h) => (
+                        <Chip key={h} label={h.replace('Cafeteria ', '')} active={hub === h} onPress={() => setHub(h)} />
+                    ))}
+                </ChipRow>
+                <Text style={styles.filterLabel}>Food type</Text>
+                <ChipRow>
+                    <Chip label="Any" active={!category} onPress={() => setCategory(null)} />
+                    {FOOD_CATEGORIES.map((c) => (
+                        <Chip key={c} label={c} active={category === c} onPress={() => setCategory(c)} />
+                    ))}
+                </ChipRow>
+                <Text style={styles.filterLabel}>Time left to pick up</Text>
+                <ChipRow>
+                    {PICKUP_FILTERS.map((p) => (
+                        <Chip
+                            key={p}
+                            label={p === 'any' ? 'Any' : `${p}+ min`}
+                            active={pickup === p}
+                            onPress={() => setPickup(p)}
                         />
-                    </View>
-                </ScrollView>
-            ) : null}
+                    ))}
+                </ChipRow>
+                <View style={{ marginVertical: S.lg }}>
+                    <SwitchRow label="Only show food that fits my diet" value={myDietOnly} onChange={setMyDietOnly} />
+                </View>
+                <Button label="Done" onPress={() => setShowFilters(false)} />
+            </Sheet>
 
             {loading ? (
-                <ActivityIndicator style={{ marginTop: 40 }} color={COLORS.green} />
+                <View style={styles.list}><LoadingCards /></View>
             ) : (
                 <FlatList
                     data={visible}
                     keyExtractor={(l) => l.id}
-                    contentContainerStyle={{ padding: 16, paddingBottom: 40 }}
+                    contentContainerStyle={styles.list}
                     refreshControl={
                         <RefreshControl
                             refreshing={refreshing}
@@ -382,27 +397,43 @@ export default function SurplusFeedScreen({
                     }
                     ListHeaderComponent={
                         <View>
+                            {suspended || waitingUntil ? (
+                                <Notice
+                                    icon={suspended ? 'ban-outline' : 'time-outline'} tone="danger" onPress={onOpenPasses}
+                                    title={waitingUntil ? `You can reserve again on ${when(waitingUntil)}` : 'Your account is suspended'}
+                                    text={waitingUntil
+                                        ? 'You missed a Tapau Buddy handover. Tap to see why in the Pass tab.'
+                                        : "You can't reserve food. Tap to send an appeal in the Pass tab."}
+                                />
+                            ) : null}
+                            <CampusRow
+                                race={race}
+                                myDesasiswa={profile?.desasiswa ?? null}
+                                onOpenRanks={onOpenRanks}
+                                onOpenPayForward={onOpenPayForward}
+                            />
                             {expiringVouchers.length > 0 ? (
-                                <TouchableOpacity style={styles.expBanner} onPress={onOpenVouchers} disabled={!onOpenVouchers} activeOpacity={0.85}>
-                                    <Text style={styles.expTitle}>
-                                        ⏰ {expiringVouchers.length === 1
-                                            ? `${expiringVouchers[0].title} expires ${expiryWords(expiringVouchers[0].expiresAt)}`
-                                            : `${expiringVouchers.length} vouchers expire soon`}
-                                    </Text>
-                                    <Text style={styles.expBody}>Use it as soon as possible. Tap to show the QR.</Text>
-                                </TouchableOpacity>
+                                <Notice
+                                    icon="alarm-outline" tone="warning" onPress={onOpenVouchers}
+                                    title={expiringVouchers.length === 1
+                                        ? `${expiringVouchers[0].title} expires ${expiryWords(expiringVouchers[0].expiresAt)}`
+                                        : `${expiringVouchers.length} vouchers expire soon`}
+                                    text="Use it as soon as possible. Tap to show the QR."
+                                />
                             ) : null}
                             {canReserve === false ? (
-                                <TouchableOpacity style={styles.subBanner} onPress={onOpenPlan} disabled={!onOpenPlan}>
-                                    <Text style={styles.subTitle}>🔒 Subscribe to reserve food</Text>
-                                    <Text style={styles.subBody}>RM1/month or RM10/year. Tap to see plans.</Text>
-                                </TouchableOpacity>
+                                <Notice
+                                    icon="lock-closed-outline" onPress={onOpenPlan}
+                                    title="Subscribe to reserve food"
+                                    text="RM1/month or RM10/year. Tap to see plans."
+                                />
                             ) : null}
                             <TapauFeedCards
                                 runs={tapauRuns}
                                 waiting={tapauWaiting}
                                 debt={tapauDebt}
                                 onOpenPasses={onOpenPasses}
+                                onBlocked={blocked ? explainBlocked : undefined}
                                 studentId={profile?.id ?? null}
                                 canReserve={canReserve}
                                 onOpenPlan={onOpenPlan}
@@ -412,49 +443,31 @@ export default function SurplusFeedScreen({
                                     fetchListings();
                                 }}
                             />
-                            {payForward ? (
-                                // v1.2: always-visible Pay Forward card -> Plan > Pay Forward
-                                <TouchableOpacity style={styles.pfBanner} onPress={onOpenPayForward} disabled={!onOpenPayForward} activeOpacity={0.85}>
-                                    <View style={styles.pfRow}>
-                                        <Text style={styles.pfTitle}>
-                                            {payForward.is_promo_day ? '💚 Pay Forward Day!' : '💚 Pay Forward'}
-                                        </Text>
-                                        <Text style={styles.pfChevron}>›</Text>
-                                    </View>
-                                    <Text style={styles.pfBody}>
-                                        {payForward.is_promo_day
-                                            ? `Paid meals you reserve today are covered by donations while the pool lasts (RM${payForward.balance.toFixed(2)} left). Tap to add more.`
-                                            : `RM${payForward.balance.toFixed(2)} in the pool for ${formatPayForwardDay(payForward.promo_date)}. Tap to donate a meal for another student.`}
-                                    </Text>
-                                </TouchableOpacity>
-                            ) : null}
+                            {payForward?.is_promo_day ? payForwardCard : null}
+                        </View>
+                    }
+                    ListFooterComponent={
+                        <View>
+                            {payForward?.is_promo_day ? null : payForwardCard}
                             {onOpenRanks ? (
-                                <DesasiswaTeaser
-                                    myDesasiswa={profile?.desasiswa ?? null}
-                                    refreshKey={teaserKey}
-                                    onPress={onOpenRanks}
-                                />
+                                <DesasiswaTeaser race={race} myDesasiswa={profile?.desasiswa ?? null} onPress={onOpenRanks} />
                             ) : null}
                         </View>
                     }
                     ListEmptyComponent={
-                        <View style={styles.empty}>
-                            <Text style={styles.emptyEmoji}>🍃</Text>
-                            <Text style={styles.emptyTitle}>
-                                {search ? `No results for "${search}"` : 'No surplus right now'}
-                            </Text>
-                            <Text style={styles.emptyText}>
-                                {search
-                                    ? 'Try a different word, or clear the search to see everything.'
-                                    : 'New drops appear here instantly. Try clearing filters or check back near closing time.'}
-                            </Text>
-                        </View>
+                        <EmptyState
+                            title={search ? `No results for "${search}"` : 'No surplus right now'}
+                            text={search
+                                ? 'Try a different word, or clear the search to see everything.'
+                                : 'New drops appear here instantly. Try clearing filters or check back near closing time.'}
+                        />
                     }
                     renderItem={({ item }) => (
                         <ListingCard
                             listing={item}
                             conflicts={allergenConflicts(item, profile)}
                             reserving={reservingId === item.id}
+                            unavailable={blocked}
                             onReserve={() => confirmReserve(item)}
                         />
                     )}
@@ -496,66 +509,11 @@ function expiryWords(iso: string): string {
     return 'in 2 days';
 }
 
-/** "2026-12-31" -> "Pay Forward Day (Thu, 31 Dec)" without time-zone shifts. */
-function formatPayForwardDay(ymd: string): string {
-    const [y, m, d] = ymd.split('-').map(Number);
-    const label = new Date(y, m - 1, d).toLocaleDateString([], { weekday: 'short', day: 'numeric', month: 'short' });
-    return `Pay Forward Day (${label})`;
-}
-
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: COLORS.bg },
-    alert: { backgroundColor: COLORS.green, margin: 12, marginBottom: 0, borderRadius: 10, padding: 12 },
-    alertTitle: { color: '#fff', fontWeight: '800', fontSize: 14 },
-    pfBanner: { backgroundColor: '#db2777', borderRadius: 12, padding: 12, marginBottom: 12 },
-    expBanner: { backgroundColor: '#fef2f2', borderWidth: 1, borderColor: '#fecaca', borderRadius: 12, padding: 12, marginBottom: 12 },
-    expTitle: { color: '#b91c1c', fontWeight: '800', fontSize: 14 },
-    expBody: { color: '#7f1d1d', fontSize: 12, marginTop: 2 },
-    pfRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
-    pfTitle: { color: '#fff', fontWeight: '800', fontSize: 14 },
-    pfChevron: { color: '#fff', fontSize: 22, fontWeight: '700', lineHeight: 22 },
-    pfBody: { color: '#fce7f3', fontSize: 12, marginTop: 2 },
-    subBanner: { backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a', borderRadius: 12, padding: 12, marginBottom: 12 },
-    subTitle: { color: '#b45309', fontWeight: '800', fontSize: 14 },
-    subBody: { color: '#92400e', fontSize: 12, marginTop: 2 },
-    alertBody: { color: '#fff', fontSize: 13, marginTop: 2 },
-    searchBox: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        backgroundColor: COLORS.card,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        borderRadius: 12,
-        marginHorizontal: 16,
-        marginTop: 12,
-        paddingHorizontal: 12,
-    },
-    searchIcon: { fontSize: 14, marginRight: 6 },
-    searchInput: { flex: 1, paddingVertical: 10, fontSize: 15, color: COLORS.text },
-    searchClear: { fontSize: 15, color: COLORS.muted, fontWeight: '700', paddingLeft: 8 },
-    filterHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        paddingHorizontal: 16,
-        paddingTop: 12,
-    },
-    priceRow: { flexDirection: 'row', flexWrap: 'wrap', flex: 1 },
-    moreFilters: { color: COLORS.green, fontWeight: '700', fontSize: 13, marginBottom: 6 },
-    filterPanel: {
-        maxHeight: 300,
-        marginHorizontal: 16,
-        backgroundColor: COLORS.card,
-        borderRadius: 12,
-        borderWidth: 1,
-        borderColor: COLORS.border,
-        padding: 12,
-    },
-    filterLabel: { fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6, marginTop: 4 },
-    wrap: { flexDirection: 'row', flexWrap: 'wrap' },
-    switchRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', marginTop: 4 },
-    empty: { alignItems: 'center', marginTop: 60, paddingHorizontal: 30 },
-    emptyEmoji: { fontSize: 40 },
-    emptyTitle: { fontSize: 17, fontWeight: '700', color: COLORS.text, marginTop: 8 },
-    emptyText: { fontSize: 13, color: COLORS.muted, textAlign: 'center', marginTop: 4 },
+    container: { flex: 1, backgroundColor: C.ground },
+    top: { ...page, paddingHorizontal: S.lg, paddingTop: S.xs },
+    clear: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+    filters: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', marginVertical: S.sm },
+    filterLabel: { ...StyleSheet.flatten(t.strong), marginTop: S.lg, marginBottom: S.sm },
+    list: { ...page, paddingHorizontal: S.lg, paddingTop: S.xs, paddingBottom: S.xl },
 });
