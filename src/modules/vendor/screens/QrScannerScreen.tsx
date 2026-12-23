@@ -18,12 +18,27 @@ interface VoucherPreview {
     issued_at: string | null;
     reward_stall: string | null;
     valid_here: boolean;
+    // v1.2 collection points
+    reward_hub?: string | null;
+    collect_scope?: 'any_vendor' | 'partner_stall' | 'offering_stall';
+    expires_at?: string | null;
+    expired?: boolean;
+    student_name?: string | null;
 }
 
 interface VoucherReceipt {
     code: string;
     title: string;
     used_at: string;
+}
+
+// v1.2: price to collect at the counter (Pay Forward may cover it)
+interface PaymentInfo {
+    item_name: string;
+    portions: number;
+    total: number;
+    covered: number;
+    to_collect: number;
 }
 
 interface ClaimReceipt {
@@ -51,6 +66,28 @@ export default function QrScannerScreen() {
     const [acceptingVoucher, setAcceptingVoucher] = useState(false);
     const [voucherReceipt, setVoucherReceipt] = useState<VoucherReceipt | null>(null);
     const lastScanRef = useRef<{ data: string; at: number } | null>(null);
+    const [paymentInfo, setPaymentInfo] = useState<PaymentInfo | null>(null);
+
+    // v1.2: when a pickup pass is captured, look up how much the student should pay
+    useEffect(() => {
+        setPaymentInfo(null);
+        if (!scannedToken) return;
+        let cancelled = false;
+        supabase.rpc('reservation_payment_info', { p_qr_token: scannedToken }).then(({ data, error }) => {
+            if (cancelled) return;
+            if (error) {
+                console.warn('[vendor] payment info failed:', error.message);
+                return;
+            }
+            if (data) {
+                const d = data as PaymentInfo;
+                setPaymentInfo({ ...d, total: Number(d.total), covered: Number(d.covered), to_collect: Number(d.to_collect) });
+            }
+        });
+        return () => {
+            cancelled = true;
+        };
+    }, [scannedToken]);
     const busy = !!scannedToken || verifying || !!receipt || !!voucher || lookingUpVoucher || !!voucherReceipt;
 
     useEffect(() => {
@@ -242,6 +279,22 @@ export default function QrScannerScreen() {
                             Token: {scannedToken}
                         </Text>
 
+                        {paymentInfo && (
+                            <View style={[styles.payBox, paymentInfo.covered > 0 && styles.payBoxCovered]}>
+                                <Text style={styles.payItem}>
+                                    {paymentInfo.portions}x {paymentInfo.item_name}
+                                </Text>
+                                <Text style={styles.payCollect}>
+                                    Collect RM{paymentInfo.to_collect.toFixed(2)} from the student
+                                </Text>
+                                {paymentInfo.covered > 0 && (
+                                    <Text style={styles.payNote}>
+                                        💚 RM{paymentInfo.covered.toFixed(2)} is covered by Pay Forward. EcoBite pays your stall.
+                                    </Text>
+                                )}
+                            </View>
+                        )}
+
                         <View style={styles.byocBox}>
                             <View style={{ flex: 1, paddingRight: 10 }}>
                                 <Text style={styles.byocTitle}>Bring Your Own Container (BYOC)?</Text>
@@ -327,7 +380,9 @@ export default function QrScannerScreen() {
                     <View style={styles.modalCard}>
                         <Text style={styles.voucherBadge}>REWARD VOUCHER</Text>
                         <Text style={styles.modalTitle}>{voucher?.title}</Text>
-                        <Text style={styles.tokenPreview}>Code: {voucher?.code}</Text>
+                        <Text style={styles.tokenPreview}>
+                            Code: {voucher?.code}{voucher?.student_name ? ` · ${voucher.student_name}` : ''}
+                        </Text>
 
                         {voucher && voucher.status === 'used' ? (
                             <View style={[styles.voucherStatus, styles.voucherStatusBad]}>
@@ -338,18 +393,32 @@ export default function QrScannerScreen() {
                                     over the reward again.
                                 </Text>
                             </View>
+                        ) : voucher && voucher.expired ? (
+                            <View style={[styles.voucherStatus, styles.voucherStatusBad]}>
+                                <Text style={styles.voucherStatusTitleBad}>Expired</Text>
+                                <Text style={styles.voucherStatusSub}>
+                                    This voucher expired
+                                    {voucher.expires_at ? ` on ${new Date(voucher.expires_at).toLocaleDateString()}` : ''}. Do not hand
+                                    over the reward.
+                                </Text>
+                            </View>
                         ) : voucher && !voucher.valid_here ? (
                             <View style={[styles.voucherStatus, styles.voucherStatusBad]}>
-                                <Text style={styles.voucherStatusTitleBad}>Not valid at your stall</Text>
+                                <Text style={styles.voucherStatusTitleBad}>Collect at another stall</Text>
                                 <Text style={styles.voucherStatusSub}>
-                                    This reward can only be used at {voucher.reward_stall ?? 'the stall that offered it'}.
+                                    {voucher.collect_scope === 'partner_stall'
+                                        ? `This item is held by the student's desasiswa partner stall: ${voucher.reward_stall ?? 'another stall'}${voucher.reward_hub ? ` (${voucher.reward_hub})` : ''}.`
+                                        : `This reward can only be used at ${voucher.reward_stall ?? 'the stall that offered it'}.`}
                                 </Text>
                             </View>
                         ) : (
                             <View style={[styles.voucherStatus, styles.voucherStatusOk]}>
                                 <Text style={styles.voucherStatusTitleOk}>Valid · not used yet</Text>
                                 <Text style={styles.voucherStatusSub}>
-                                    Hand over the reward, then tap Accept. The voucher can only be used once.
+                                    {voucher?.collect_scope === 'partner_stall'
+                                        ? 'You are this student\'s desasiswa partner stall. Give them the item, then tap Accept.'
+                                        : 'Hand over the reward, then tap Accept. The voucher can only be used once.'}
+                                    {voucher?.expires_at ? ` Valid until ${new Date(voucher.expires_at).toLocaleDateString()}.` : ''}
                                 </Text>
                             </View>
                         )}
@@ -361,11 +430,11 @@ export default function QrScannerScreen() {
                                 onPress={() => setVoucher(null)}
                             >
                                 <Text style={styles.cancelText}>
-                                    {voucher && (voucher.status === 'used' || !voucher.valid_here) ? 'Close' : 'Cancel'}
+                                    {voucher && (voucher.status === 'used' || voucher.expired || !voucher.valid_here) ? 'Close' : 'Cancel'}
                                 </Text>
                             </TouchableOpacity>
 
-                            {voucher && voucher.status !== 'used' && voucher.valid_here && (
+                            {voucher && voucher.status !== 'used' && !voucher.expired && voucher.valid_here && (
                                 <TouchableOpacity
                                     style={styles.confirmBtn}
                                     disabled={acceptingVoucher}
@@ -449,6 +518,11 @@ const styles = StyleSheet.create({
     receiptBox: { backgroundColor: '#f8fafc', padding: 14, borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0', marginVertical: 14, gap: 6 },
     receiptLine: { fontSize: 14, color: '#1e293b' },
     bold: { fontWeight: '700' },
+    payBox: { borderRadius: 10, padding: 12, marginBottom: 14, backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#e2e8f0' },
+    payBoxCovered: { backgroundColor: '#fdf2f8', borderColor: '#fbcfe8' },
+    payItem: { fontSize: 13, color: '#475569' },
+    payCollect: { fontSize: 16, fontWeight: '800', color: '#0f172a', marginTop: 2 },
+    payNote: { fontSize: 12, color: '#db2777', fontWeight: '700', marginTop: 4 },
     voucherBadge: { fontSize: 11, fontWeight: '800', color: '#b45309', letterSpacing: 0.6, marginBottom: 4 },
     voucherStatus: { borderRadius: 10, padding: 12, marginBottom: 16, borderWidth: 1 },
     voucherStatusOk: { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' },

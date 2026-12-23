@@ -8,7 +8,7 @@ import {
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
 import { COLORS } from '../constants';
-import { LedgerEntry, Redemption, Voucher } from '../types';
+import { LedgerEntry, Redemption, Voucher, collectLabel } from '../types';
 import VoucherQrModal from '../components/VoucherQrModal';
 
 interface Props {
@@ -55,7 +55,7 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
                 .order('created_at', { ascending: false }),
             supabase
                 .from('reward_redemptions')
-                .select('*, reward_store(title, category)')
+                .select('*, reward_store(title, category), collect_vendor:vendors!reward_redemptions_collect_vendor_id_fkey(stall_name, campus_hub)')
                 .eq('student_id', studentId)
                 .order('created_at', { ascending: false }),
         ]);
@@ -72,12 +72,15 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
             date: c.claimed_at ?? c.created_at,
         }));
 
-        const spent: LedgerEntry[] = ((redemptionsRes.data ?? []) as Redemption[]).map((r) => ({
+        const spent: LedgerEntry[] = ((redemptionsRes.data ?? []) as Redemption[]).map((r) => {
+            const expired = r.status !== 'used' && !!r.expires_at && new Date(r.expires_at).getTime() <= Date.now();
+            const cv = Array.isArray(r.collect_vendor) ? r.collect_vendor[0] : r.collect_vendor;
+            return {
             id: `r-${r.id}`,
-            kind: 'spent',
+            kind: 'spent' as const,
             title: r.reward_store?.title ?? 'Reward',
             subtitle: r.redemption_code
-                ? `Code ${r.redemption_code} · ${r.status === 'used' ? 'used' : 'tap to show QR'}`
+                ? `Code ${r.redemption_code} · ${r.status === 'used' ? 'used' : expired ? 'expired' : 'tap to show QR'}`
                 : 'Redeemed',
             points: Number(r.points_spent ?? r.points_used ?? 0),
             date: r.created_at,
@@ -88,9 +91,12 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
                     status: r.status ?? 'issued',
                     usedAt: r.used_at ?? null,
                     pointsSpent: Number(r.points_spent ?? r.points_used ?? 0),
+                    expiresAt: r.expires_at ?? null,
+                    collectAt: collectLabel(r.collect_scope, cv?.stall_name, cv?.campus_hub),
                 }
                 : undefined,
-        }));
+            };
+        });
 
         setEntries([...earned, ...spent].sort((a, b) => new Date(b.date).getTime() - new Date(a.date).getTime()));
         setLoading(false);
@@ -170,7 +176,8 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
             renderItem={({ item }) => {
                 const earned = item.kind === 'earned';
                 const voucher = item.voucher;
-                const usable = !!voucher && voucher.status !== 'used';
+                const usable = !!voucher && voucher.status !== 'used'
+                    && !(voucher.expiresAt && new Date(voucher.expiresAt).getTime() <= Date.now());
                 return (
                     <TouchableOpacity
                         style={styles.row}

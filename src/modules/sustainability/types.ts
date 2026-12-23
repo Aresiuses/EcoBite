@@ -40,6 +40,9 @@ export interface Redemption {
     status: string | null;
     created_at: string;
     used_at?: string | null; // v1.1: set when a vendor scans the voucher
+    expires_at?: string | null; // v1.2: 7 days after redeeming (older vouchers: none)
+    collect_scope?: 'any_vendor' | 'partner_stall' | 'offering_stall' | null;
+    collect_vendor?: { stall_name: string; campus_hub: string | null } | null;
     reward_store: { title: string; category: string | null } | null;
 }
 
@@ -81,6 +84,22 @@ export interface Voucher {
     usedAt?: string | null;
     pointsSpent?: number;
     newBalance?: number; // only right after redeeming
+    expiresAt?: string | null; // v1.2
+    collectAt?: string;        // v1.2: e.g. "Any EcoBite vendor" or "Gerai Kak Ani · Cafeteria Restu Saujana"
+}
+
+/** v1.2: where the signed-in student collects item rewards (my_reward_collection RPC). */
+export interface RewardCollection {
+    desasiswa: string | null;
+    partner: { vendor_id: string; stall_name: string; campus_hub: string | null } | null;
+}
+
+/** Human-readable collection point for a redemption row. */
+export function collectLabel(scope: string | null | undefined, stall?: string | null, hub?: string | null): string {
+    if (scope === 'partner_stall' || scope === 'offering_stall') {
+        return stall ? `${stall}${hub ? ` · ${hub}` : ''}` : 'Your desasiswa partner stall';
+    }
+    return 'Any EcoBite vendor';
 }
 
 export type SustainabilityView = 'impact' | 'store' | 'history' | 'ranks';

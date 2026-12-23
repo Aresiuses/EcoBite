@@ -6,6 +6,14 @@ import {
 import { supabase } from '../../../lib/supabase';
 import { Vendor, MenuPreset } from '../../../types/database';
 import { FOOD_CATEGORIES, ALLERGEN_OPTIONS, categoriesOf, toggleInList } from '../foodOptions';
+import { DESASISWA_LIST } from '../../sustainability/constants';
+
+// v1.2: invitations to be a desasiswa's reward partner stall (holds containers, straws, merch)
+interface PartnerInvite {
+    desasiswa: string;
+    status: 'invited' | 'accepted' | 'declined';
+    invited_at: string;
+}
 
 const USM_CAFETERIA_HUBS = [
     'Cafeteria Restu Saujana',
@@ -38,6 +46,8 @@ export default function VendorProfileScreen() {
     const [closeTime, setCloseTime] = useState('08:00 PM');
     const [activeTimePicker, setActiveTimePicker] = useState<'open' | 'close' | null>(null);
     const [halalCertified, setHalalCertified] = useState(true);
+    const [desasiswa, setDesasiswa] = useState<string | null>(null); // v1.2: nearest desasiswa
+    const [invites, setInvites] = useState<PartnerInvite[]>([]);
 
     // Quick Menu Preset Form State
     const [presets, setPresets] = useState<MenuPreset[]>([]);
@@ -70,6 +80,11 @@ export default function VendorProfileScreen() {
             setStallName(vendorData.stall_name);
             setCampusHub(vendorData.campus_hub);
             setHalalCertified(vendorData.halal_certified);
+            setDesasiswa(vendorData.desasiswa ?? null);
+
+            const { data: inv, error: invErr } = await supabase.rpc('my_partner_invitations');
+            if (invErr) console.warn('[vendor] partner invitations failed:', invErr.message);
+            else setInvites((inv ?? []) as PartnerInvite[]);
 
             // Parse existing "08:00 AM - 08:00 PM" string back into dropdown values
             if (vendorData.operating_hours && vendorData.operating_hours.includes(' - ')) {
@@ -112,6 +127,7 @@ export default function VendorProfileScreen() {
             campus_hub: campusHub,
             operating_hours: `${openTime} - ${closeTime}`,
             halal_certified: halalCertified,
+            desasiswa,
         };
 
         const { data, error } = vendor
@@ -124,6 +140,21 @@ export default function VendorProfileScreen() {
         } else {
             setVendor(data);
             Alert.alert('Success', 'Stall profile saved.');
+        }
+    }
+
+    async function respondInvite(inv: PartnerInvite, accept: boolean) {
+        const { error } = await supabase.rpc('vendor_respond_partner', { p_desasiswa: inv.desasiswa, p_accept: accept });
+        if (error) {
+            Alert.alert('Could not respond', error.message);
+            return;
+        }
+        setInvites((prev) => prev.map((i) => (i.desasiswa === inv.desasiswa ? { ...i, status: accept ? 'accepted' : 'declined' } : i)));
+        if (accept) {
+            Alert.alert(
+                'You are now a partner stall',
+                `Students from Desasiswa ${inv.desasiswa} will collect reward items (containers, straws, merch) at your stall. Scan their voucher QR in the Scan tab and hand over the item.`
+            );
         }
     }
 
@@ -172,6 +203,36 @@ export default function VendorProfileScreen() {
         <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
             <Text style={styles.header}>Stall Profile & Setup</Text>
 
+            {/* v1.2: reward partner stall invitations */}
+            {invites.map((inv) => (
+                <View
+                    key={inv.desasiswa}
+                    style={[styles.inviteCard, inv.status === 'accepted' && styles.inviteAccepted, inv.status === 'declined' && styles.inviteDeclined]}
+                >
+                    {inv.status === 'invited' ? (
+                        <>
+                            <Text style={styles.inviteTitle}>Partner stall invitation · Desasiswa {inv.desasiswa}</Text>
+                            <Text style={styles.inviteBody}>
+                                EcoBite would like your stall to hold reward items (containers, straws, merch) for students of
+                                Desasiswa {inv.desasiswa}. Students show a voucher QR; you scan it in the Scan tab and hand over the item.
+                            </Text>
+                            <View style={styles.row}>
+                                <TouchableOpacity style={[styles.inviteBtn, { backgroundColor: '#16a34a' }]} onPress={() => respondInvite(inv, true)}>
+                                    <Text style={styles.inviteBtnText}>Accept</Text>
+                                </TouchableOpacity>
+                                <TouchableOpacity style={[styles.inviteBtn, { backgroundColor: '#f1f5f9' }]} onPress={() => respondInvite(inv, false)}>
+                                    <Text style={[styles.inviteBtnText, { color: '#334155' }]}>Decline</Text>
+                                </TouchableOpacity>
+                            </View>
+                        </>
+                    ) : inv.status === 'accepted' ? (
+                        <Text style={styles.inviteTitle}>✅ Reward partner stall for Desasiswa {inv.desasiswa}</Text>
+                    ) : (
+                        <Text style={styles.inviteTitle}>You declined being the partner stall for Desasiswa {inv.desasiswa}</Text>
+                    )}
+                </View>
+            ))}
+
             <Text style={styles.label}>Stall / Event Organizer Name</Text>
             <TextInput
                 style={styles.input}
@@ -211,6 +272,20 @@ export default function VendorProfileScreen() {
                         <Text style={styles.dropdownArrow}>▼</Text>
                     </TouchableOpacity>
                 </View>
+            </View>
+
+            <Text style={styles.label}>Nearest Desasiswa</Text>
+            <Text style={styles.subLabel}>Used to pick reward partner stalls for each desasiswa.</Text>
+            <View style={styles.chipRow}>
+                {DESASISWA_LIST.map((d) => (
+                    <TouchableOpacity
+                        key={d}
+                        style={[styles.chip, desasiswa === d && styles.chipActive]}
+                        onPress={() => setDesasiswa(desasiswa === d ? null : d)}
+                    >
+                        <Text style={[styles.chipText, desasiswa === d && styles.chipTextActive]}>{d}</Text>
+                    </TouchableOpacity>
+                ))}
             </View>
 
             <View style={styles.switchRow}>
@@ -361,6 +436,13 @@ const styles = StyleSheet.create({
     chipText: { fontSize: 12, color: '#334155' },
     chipTextActive: { color: '#fff', fontWeight: '600' },
     allergenActive: { backgroundColor: '#ea580c' },
+    inviteCard: { backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a', borderRadius: 12, padding: 12, marginBottom: 12, gap: 8 },
+    inviteAccepted: { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' },
+    inviteDeclined: { backgroundColor: '#f8fafc', borderColor: '#e2e8f0' },
+    inviteTitle: { fontSize: 14, fontWeight: '800', color: '#0f172a' },
+    inviteBody: { fontSize: 12, color: '#334155', lineHeight: 17 },
+    inviteBtn: { flex: 1, paddingVertical: 10, borderRadius: 8, alignItems: 'center', marginRight: 8 },
+    inviteBtnText: { color: '#fff', fontWeight: '800' },
     presetAllergens: { fontSize: 12, color: '#c2410c', marginTop: 2, fontWeight: '600' },
     switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 14 },
     primaryBtn: { backgroundColor: '#16a34a', padding: 14, borderRadius: 10, alignItems: 'center', marginTop: 8 },

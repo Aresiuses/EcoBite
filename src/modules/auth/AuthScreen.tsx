@@ -3,7 +3,10 @@ import {
     View, Text, TextInput, TouchableOpacity, StyleSheet,
     Alert, ActivityIndicator, KeyboardAvoidingView, Platform, ScrollView, Image
 } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../lib/supabase';
+import LegalDocModal from '../membership/components/LegalDocModal';
+import { LegalDocId } from '../membership/legalContent';
 
 const DESASISWA_LIST = [
     'Restu', 'Saujana', 'Tekun', 'Indah Kembara',
@@ -18,6 +21,9 @@ export default function AuthScreen() {
     const [password, setPassword] = useState('');
     const [desasiswa, setDesasiswa] = useState(DESASISWA_LIST[0]);
     const [loading, setLoading] = useState(false);
+    // v1.2: sign-up needs agreement to the legal pages
+    const [agreed, setAgreed] = useState(false);
+    const [legalDoc, setLegalDoc] = useState<LegalDocId | null>(null);
 
     async function handleAuth() {
         const cleanEmail = email.trim().toLowerCase();
@@ -28,6 +34,10 @@ export default function AuthScreen() {
         }
 
         if (!isLogin) {
+            if (!agreed) {
+                Alert.alert('Agreement Required', 'Please agree to the Terms & Conditions, User Agreement and Privacy Notice to create an account.');
+                return;
+            }
             if (!fullName.trim()) {
                 Alert.alert('Missing Name', 'Please enter your full name.');
                 return;
@@ -179,6 +189,19 @@ export default function AuthScreen() {
                         onChangeText={setPassword}
                     />
 
+                    {!isLogin && (
+                        <TouchableOpacity style={styles.agreeRow} onPress={() => setAgreed(!agreed)} activeOpacity={0.8}>
+                            <Ionicons name={agreed ? 'checkbox' : 'square-outline'} size={20} color={agreed ? '#16a34a' : '#94a3b8'} />
+                            <Text style={styles.agreeText}>
+                                I agree to the{' '}
+                                <Text style={styles.agreeLink} onPress={() => setLegalDoc('terms')}>Terms & Conditions</Text>,{' '}
+                                <Text style={styles.agreeLink} onPress={() => setLegalDoc('agreement')}>User Agreement</Text>,{' '}
+                                <Text style={styles.agreeLink} onPress={() => setLegalDoc('disclaimer')}>Disclaimer</Text> and{' '}
+                                <Text style={styles.agreeLink} onPress={() => setLegalDoc('privacy')}>Privacy Notice</Text>.
+                            </Text>
+                        </TouchableOpacity>
+                    )}
+
                     <TouchableOpacity style={styles.primaryBtn} onPress={handleAuth} disabled={loading}>
                         {loading ? (
                             <ActivityIndicator color="#fff" />
@@ -196,6 +219,7 @@ export default function AuthScreen() {
                     </TouchableOpacity>
                 </View>
             </ScrollView>
+            <LegalDocModal docId={legalDoc} onClose={() => setLegalDoc(null)} />
         </KeyboardAvoidingView>
     );
 }
@@ -221,6 +245,9 @@ const styles = StyleSheet.create({
     chipTextActive: { color: '#fff', fontWeight: '600' },
     primaryBtn: { backgroundColor: '#16a34a', padding: 14, borderRadius: 10, alignItems: 'center', marginTop: 18 },
     primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 16 },
+    agreeRow: { flexDirection: 'row', gap: 8, alignItems: 'flex-start', marginTop: 14 },
+    agreeText: { flex: 1, fontSize: 12, color: '#334155', lineHeight: 18 },
+    agreeLink: { color: '#16a34a', fontWeight: '700', textDecorationLine: 'underline' },
     switchModeBtn: { marginTop: 14, alignItems: 'center' },
     switchModeText: { color: '#16a34a', fontWeight: '600', fontSize: 14 },
     logoContainer: {alignItems: 'center', marginBottom: 16,},

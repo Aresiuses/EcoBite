@@ -64,6 +64,7 @@ export default function VoucherQrModal({ voucher, onClose, onUsed }: Props) {
     }, [voucher?.code, voucher?.status]);
 
     const used = status === 'used';
+    const expired = !used && !!voucher?.expiresAt && new Date(voucher.expiresAt).getTime() <= Date.now();
 
     return (
         <Modal visible={!!voucher} transparent animationType="slide" onRequestClose={onClose}>
@@ -80,6 +81,11 @@ export default function VoucherQrModal({ voucher, onClose, onUsed }: Props) {
                                     Accepted at the counter{usedAt ? ` on ${formatDateTime(usedAt)}` : ''}.
                                 </Text>
                             </View>
+                        ) : expired ? (
+                            <View style={styles.usedBox}>
+                                <Ionicons name="time-outline" size={64} color={COLORS.red} />
+                                <Text style={styles.usedText}>This voucher expired on {formatDateTime(voucher.expiresAt!)}.</Text>
+                            </View>
                         ) : (
                             <>
                                 <View style={styles.qrBox}>
@@ -89,7 +95,17 @@ export default function VoucherQrModal({ voucher, onClose, onUsed }: Props) {
                             </>
                         )}
 
-                        <Text style={[styles.code, used && styles.codeUsed]}>{voucher.code}</Text>
+                        <Text style={[styles.code, (used || expired) && styles.codeUsed]}>{voucher.code}</Text>
+
+                        {!used && !expired && (
+                            <View style={styles.collectBox}>
+                                <Text style={styles.collectLabel}>📍 Collect at</Text>
+                                <Text style={styles.collectValue}>{voucher.collectAt ?? 'Any EcoBite vendor'}</Text>
+                                {!!voucher.expiresAt && (
+                                    <Text style={styles.collectExpiry}>Valid until {formatDateTime(voucher.expiresAt)}</Text>
+                                )}
+                            </View>
+                        )}
 
                         {voucher.pointsSpent !== undefined && (
                             <Text style={styles.meta}>
@@ -127,6 +143,12 @@ const styles = StyleSheet.create({
     code: { fontSize: 22, fontWeight: '800', letterSpacing: 2, color: COLORS.greenDark, marginTop: 8 },
     codeUsed: { color: COLORS.muted, textDecorationLine: 'line-through' },
     meta: { fontSize: 12, color: COLORS.muted, textAlign: 'center' },
+    collectBox: {
+        alignSelf: 'stretch', backgroundColor: COLORS.greenLight, borderRadius: 10, padding: 10, marginTop: 10, alignItems: 'center',
+    },
+    collectLabel: { fontSize: 11, fontWeight: '800', color: COLORS.greenDark },
+    collectValue: { fontSize: 14, fontWeight: '800', color: COLORS.text, marginTop: 2, textAlign: 'center' },
+    collectExpiry: { fontSize: 11, color: COLORS.amber, fontWeight: '700', marginTop: 4 },
     btn: {
         backgroundColor: COLORS.green, borderRadius: 10, paddingVertical: 12, alignSelf: 'stretch',
         alignItems: 'center', marginTop: 14,

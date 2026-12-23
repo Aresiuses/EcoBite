@@ -7,6 +7,7 @@ export interface Vendor {
     operating_hours: string | null;
     halal_certified: boolean;
     is_suspended: boolean;
+    desasiswa?: string | null; // v1.2: nearest desasiswa (reward partner stalls)
 }
 
 export interface MenuPreset {
