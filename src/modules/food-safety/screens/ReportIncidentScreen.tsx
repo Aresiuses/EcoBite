@@ -1,8 +1,8 @@
 // UC-FS04: post-claim quality incident report
 import React, { useState } from 'react';
-import { View, Text, TextInput, Pressable, StyleSheet, Alert, ActivityIndicator, ScrollView } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Alert, ScrollView, StyleSheet, Text } from 'react-native';
 import { supabase } from '../../../lib/supabase';
+import { Button, Field, Notice, Radio, S, page, t } from '../../../ui';
 
 const ISSUES = [
   { key: 'spoiled', label: 'Spoiled or smelled off' },
@@ -58,43 +58,17 @@ export default function ReportIncidentScreen({ reservationId, listingId, vendorI
 
   return (
     <ScrollView contentContainerStyle={s.wrap} keyboardShouldPersistTaps="handled">
-      <Text style={s.h1}>Report a food problem</Text>
-      <Text style={s.sub}>If you feel unwell, stop eating and seek medical help first.</Text>
+      <Text style={[t.display, { marginBottom: S.md }]} accessibilityRole="header">Report a food problem</Text>
+      <Notice icon="medkit-outline" tone="danger" title="If you feel unwell, stop eating and seek medical help first." />
 
-      {ISSUES.map((i) => {
-        const on = issue === i.key;
-        return (
-          <Pressable key={i.key} onPress={() => setIssue(i.key)} style={[s.row, on && s.rowOn]} accessibilityRole="radio" accessibilityState={{ selected: on }}>
-            <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={20} color={on ? '#B42318' : '#98A2B3'} />
-            <Text style={s.rowText}>{i.label}</Text>
-          </Pressable>
-        );
-      })}
+      {ISSUES.map((i) => <Radio key={i.key} label={i.label} on={issue === i.key} onPress={() => setIssue(i.key)} />)}
 
-      <TextInput
-        style={s.input}
-        placeholder="Tell us more (optional)"
-        value={details}
-        onChangeText={setDetails}
-        multiline
-        maxLength={500}
-      />
-
-      <Pressable style={[s.btn, busy && { opacity: 0.6 }]} onPress={submit} disabled={busy}>
-        {busy ? <ActivityIndicator color="#fff" /> : <Text style={s.btnText}>Send report</Text>}
-      </Pressable>
+      <Field label="Tell us more (optional)" value={details} onChangeText={setDetails} multiline maxLength={500} />
+      <Button style={{ marginTop: S.lg }} label="Send report" onPress={submit} loading={busy} />
     </ScrollView>
   );
 }
 
 const s = StyleSheet.create({
-  wrap: { padding: 20 },
-  h1: { fontSize: 22, fontWeight: '700' },
-  sub: { color: '#667085', marginTop: 4, marginBottom: 16 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 10, padding: 14, borderRadius: 12, borderWidth: 1, borderColor: '#EAECF0', marginBottom: 8 },
-  rowOn: { borderColor: '#B42318', backgroundColor: '#FEF3F2' },
-  rowText: { fontSize: 15, flex: 1 },
-  input: { minHeight: 90, borderWidth: 1, borderColor: '#D0D5DD', borderRadius: 12, padding: 12, marginTop: 8, textAlignVertical: 'top' },
-  btn: { backgroundColor: '#B42318', borderRadius: 12, paddingVertical: 14, alignItems: 'center', marginTop: 16 },
-  btnText: { color: '#fff', fontWeight: '600', fontSize: 16 },
+  wrap: { ...page, paddingHorizontal: S.lg, paddingBottom: S.xxl },
 });

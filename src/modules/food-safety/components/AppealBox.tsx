@@ -1,9 +1,9 @@
 // Shown to a suspended student (Pass tab) or a closed stall (Drop tab): ask an admin to reopen it.
 import React, { useCallback, useEffect, useState } from 'react';
-import { ActivityIndicator, Alert, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { supabase } from '../../../lib/supabase';
 import { when } from '../../tapau/codes';
-import { T, ts } from '../../tapau/styles';
+import { Button, C, Card, CardLabel, Field, S, t } from '../../../ui';
 
 interface Appeal { message: string; status: 'pending' | 'approved' | 'rejected'; admin_note: string | null; created_at: string; decided_at: string | null }
 
@@ -58,11 +58,11 @@ export default function AppealBox({ kind }: { kind: keyof typeof KIND }) {
     if (!loaded) return null;
     if (latest?.status === 'pending') {
         return (
-            <View style={ts.card}>
-                <Text style={ts.kicker}>APPEAL SENT {when(latest.created_at)}</Text>
-                <Text style={ts.body}>"{latest.message}"</Text>
-                <Text style={ts.small}>Waiting for an admin to review it.</Text>
-            </View>
+            <Card>
+                <CardLabel icon="mail-outline" label={`Appeal sent ${when(latest.created_at)}`} />
+                <Text style={t.body}>"{latest.message}"</Text>
+                <Text style={[t.strong, { marginTop: S.sm }]}>Waiting for an admin to review it.</Text>
+            </Card>
         );
     }
 
@@ -70,28 +70,23 @@ export default function AppealBox({ kind }: { kind: keyof typeof KIND }) {
         ? new Date(new Date(latest.decided_at).getTime() + RETRY_DAYS * 86400000) : null;
     const mustWait = !!retryAt && retryAt.getTime() > Date.now();
     return (
-        <View style={ts.card}>
+        <Card>
             {latest?.status === 'rejected' ? (
-                <>
-                    <Text style={[ts.kicker, { color: T.red }]}>LAST APPEAL REJECTED</Text>
-                    <Text style={ts.body}>{latest.admin_note}</Text>
-                </>
+                <View style={{ marginBottom: S.md }}>
+                    <Text style={[t.strong, { color: C.cili }]}>Last appeal rejected</Text>
+                    <Text style={t.body}>{latest.admin_note}</Text>
+                </View>
             ) : null}
             {mustWait ? (
-                <Text style={ts.small}>You can appeal again on {when(retryAt!.toISOString())}.</Text>
+                <Text style={t.strong}>You can appeal again on {when(retryAt!.toISOString())}.</Text>
             ) : (
                 <>
-                    <Text style={ts.title}>{k.title}</Text>
-                    <Text style={ts.body}>{k.help}</Text>
-                    <TextInput
-                        style={[ts.input, { minHeight: 80, textAlignVertical: 'top', backgroundColor: '#fff' }]}
-                        value={text} onChangeText={setText} multiline maxLength={500} placeholder="Your explanation"
-                    />
-                    <TouchableOpacity style={[ts.btn, text.trim().length < 10 && { opacity: 0.5 }]} onPress={send} disabled={sending || text.trim().length < 10}>
-                        {sending ? <ActivityIndicator color="#fff" /> : <Text style={ts.btnText}>Send appeal</Text>}
-                    </TouchableOpacity>
+                    <Text style={t.title} accessibilityRole="header">{k.title}</Text>
+                    <Text style={[t.body, { marginBottom: S.md }]}>{k.help}</Text>
+                    <Field label="Your explanation" value={text} onChangeText={setText} multiline maxLength={500} />
+                    <Button style={{ marginTop: S.md }} label="Send appeal" onPress={send} loading={sending} disabled={text.trim().length < 10} />
                 </>
             )}
-        </View>
+        </Card>
     );
 }
