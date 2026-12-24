@@ -4,7 +4,7 @@ import { StyleSheet, Text, View } from 'react-native';
 import { useCountdown } from '../modules/food-safety/hooks/useCountdown';
 import { C, S, t } from './theme';
 
-const URGENT_MIN = 30; // same limit as the CountdownBadge
+const URGENT_MIN = 30; // minutes left when the strip turns orange
 
 /** "25 min left", "1 h 10 min left", "Expired" */
 export function timeWords(msLeft: number): string {

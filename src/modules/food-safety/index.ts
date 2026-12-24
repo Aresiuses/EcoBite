@@ -2,7 +2,6 @@ export { default as AppealBox } from './components/AppealBox';
 export { default as ReportIncidentScreen } from './screens/ReportIncidentScreen';
 export { default as AdminIncidentReviewScreen } from './screens/AdminIncidentReviewScreen';
 export { default as AllergenWarningModal } from './components/AllergenWarningModal';
-export { default as CountdownBadge } from './components/CountdownBadge';
 export { useListingExpiry } from './hooks/useListingExpiry';
 export { useCountdown } from './hooks/useCountdown';
 export { safeReserve } from './utils/safeReserve';
