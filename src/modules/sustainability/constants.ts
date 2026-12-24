@@ -1,22 +1,4 @@
 // Shared constants for the Sustainability module (Module 3).
-// Colours match the Student module and App.tsx so the app looks like one product.
-
-export const COLORS = {
-    green: '#16a34a',
-    greenDark: '#15803d',
-    greenLight: '#dcfce7',
-    bg: '#f8fafc',
-    card: '#ffffff',
-    border: '#e2e8f0',
-    text: '#0f172a',
-    muted: '#64748b',
-    red: '#dc2626',
-    redLight: '#fee2e2',
-    amber: '#b45309',
-    amberLight: '#fef3c7',
-    blue: '#2563eb',
-    blueLight: '#dbeafe',
-};
 
 /**
  * Typical full price of a USM cafeteria meal, used to estimate "money saved"
