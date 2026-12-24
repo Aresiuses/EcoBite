@@ -1,9 +1,9 @@
 // Admin > Reports: suspended students asking for their account back, with everything needed to decide.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { supabase } from '../../../lib/supabase';
-import { reasonLabel, rm, when } from '../codes';
-import { T, ts } from '../styles';
+import { penaltyText, reasonLabel, rm, when } from '../codes';
+import { Button, C, CaseCard, Fact, Field, LoadFailed, LoadingCards, NothingHere, Quote, S, Section, Tag, TagRow, t } from '../../../ui';
 import { CaseReason } from '../types';
 
 interface Appeal {
@@ -24,6 +24,7 @@ interface Props { refreshing: boolean; onDecided: () => void }
 export default function AdminTapauAppeals({ refreshing, onDecided }: Props) {
     const [rows, setRows] = useState<Appeal[]>([]);
     const [loaded, setLoaded] = useState(false);
+    const [failed, setFailed] = useState<string | null>(null);
     const [notes, setNotes] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
 
@@ -31,6 +32,7 @@ export default function AdminTapauAppeals({ refreshing, onDecided }: Props) {
         const { data, error } = await supabase.rpc('admin_tapau_appeals');
         if (error) console.warn('[tapau] appeals failed:', error.message);
         else setRows((data ?? []) as Appeal[]);
+        setFailed(error?.message ?? null);
         setLoaded(true);
     }, []);
 
@@ -64,41 +66,53 @@ export default function AdminTapauAppeals({ refreshing, onDecided }: Props) {
         );
     }
 
-    if (!loaded) return null;
-    if (rows.length === 0) return <Text style={{ color: T.muted, fontSize: 14, marginBottom: 20 }}>No student appeals are waiting.</Text>;
+    if (!loaded) return <LoadingCards count={1} />;
     return (
-        <View style={{ marginBottom: 16 }}>
-            <Text style={{ fontSize: 16, fontWeight: '700', color: T.text, marginBottom: 8 }}>Student appeals ({rows.length})</Text>
+        <Section title="Student appeals" count={failed ? undefined : rows.length}>
+            {failed ? <LoadFailed what="the student appeals" error={failed} /> : rows.length === 0 ? <NothingHere>No student appeals are waiting.</NothingHere> : null}
             {rows.map((a) => (
-                <View key={a.appeal_id} style={ts.card}>
-                    <Text style={ts.memberName}>{a.name}{a.desasiswa ? ` · ${a.desasiswa}` : ''}</Text>
-                    <Text style={ts.small}>{a.email} · sent {when(a.sent_at)}</Text>
-                    <Text style={[ts.body, { fontSize: 15 }]}>"{a.message}"</Text>
+                <CaseCard
+                    key={a.appeal_id} title={a.name} tags={<Tag tone="danger" label="Suspended" />}
+                    decision={(
+                        <>
+                            <Field
+                                label="Note to the student (needed to reject)" multiline maxLength={300}
+                                value={notes[a.appeal_id] ?? ''} onChangeText={(v) => setNotes((n) => ({ ...n, [a.appeal_id]: v }))}
+                            />
+                            <Button icon="checkmark" label="Reinstate" disabled={busy} onPress={() => decide(a, true)} />
+                            <Button kind="outlineDanger" icon="close" label="Reject" disabled={busy} onPress={() => decide(a, false)} />
+                        </>
+                    )}
+                >
+                    {a.desasiswa ? <Fact label="Desasiswa">{a.desasiswa}</Fact> : null}
+                    <Fact label="Email">{a.email}</Fact>
+                    <Fact label="Sent">{when(a.sent_at)}</Fact>
+                    <Quote from="The student's appeal">"{a.message}"</Quote>
 
-                    <Text style={[ts.memberName, { marginTop: 12 }]}>Before you decide</Text>
-                    <Text style={ts.small}>Owes a buddy: {Number(a.owed) > 0 ? rm(a.owed) : 'nothing'}</Text>
-                    <Text style={ts.small}>Successful handovers: {a.delivered}</Text>
-                    <Text style={ts.small}>Earlier appeals: {a.earlier_appeals}</Text>
+                    <Text style={[t.strong, s.head]}>Before you decide</Text>
+                    <Fact label="Owes a buddy">{Number(a.owed) > 0 ? rm(a.owed) : 'nothing'}</Fact>
+                    <Fact label="Successful handovers">{a.delivered}</Fact>
+                    <Fact label="Earlier appeals">{a.earlier_appeals}</Fact>
 
-                    <Text style={[ts.memberName, { marginTop: 12 }]}>Offences and warnings</Text>
+                    <Text style={[t.strong, s.head]}>Offences and warnings</Text>
                     {a.history.map((h, i) => (
-                        <View key={i} style={{ marginTop: 4 }}>
-                            <Text style={ts.small}>{when(h.at)} · {h.demerits >= 2 ? 'Offence' : 'Warning'}: {h.reason}{h.item_name ? ` (${h.item_name})` : ''}</Text>
-                            {h.student_reason ? <Text style={ts.small}>   Their reason: {reasonLabel(h.student_reason)}{h.student_note ? `. "${h.student_note}"` : ''}</Text> : null}
+                        <View key={i} style={[s.event, i > 0 && s.line]}>
+                            <TagRow style={{ alignItems: 'center' }}>
+                                <Tag tone={h.demerits >= 2 ? 'danger' : 'warning'} label={h.demerits >= 2 ? 'Offence' : 'Warning'} />
+                                <Text style={[t.small, { color: C.inkSoft }]}>{when(h.at)}</Text>
+                            </TagRow>
+                            <Text style={t.body}>{penaltyText(h.reason)}{h.item_name ? ` (${h.item_name})` : ''}</Text>
+                            {h.student_reason ? <Text style={[t.body, { color: C.inkSoft }]}>Their reason: {reasonLabel(h.student_reason)}{h.student_note ? `. "${h.student_note}"` : ''}</Text> : null}
                         </View>
                     ))}
-
-                    <TextInput
-                        style={[ts.input, { backgroundColor: '#fff', marginTop: 12 }]} multiline maxLength={300}
-                        value={notes[a.appeal_id] ?? ''} onChangeText={(v) => setNotes((n) => ({ ...n, [a.appeal_id]: v }))}
-                        placeholder="Note to the student (needed to reject)"
-                    />
-                    <View style={ts.row}>
-                        <TouchableOpacity style={[ts.btn, { flex: 1 }]} disabled={busy} onPress={() => decide(a, true)}><Text style={ts.btnText}>Reinstate</Text></TouchableOpacity>
-                        <TouchableOpacity style={[ts.btn, { flex: 1, backgroundColor: T.red }]} disabled={busy} onPress={() => decide(a, false)}><Text style={ts.btnText}>Reject</Text></TouchableOpacity>
-                    </View>
-                </View>
+                </CaseCard>
             ))}
-        </View>
+        </Section>
     );
 }
+
+const s = StyleSheet.create({
+    head: { marginTop: S.lg },
+    event: { paddingVertical: S.sm, gap: 2 },
+    line: { borderTopWidth: 1, borderTopColor: C.line },
+});

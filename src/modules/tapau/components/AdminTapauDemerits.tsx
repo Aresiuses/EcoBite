@@ -1,9 +1,9 @@
 // Admin > Reports: students with active Tapau Buddy demerits, worst first.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Text, TouchableOpacity, View } from 'react-native';
+import { Alert, Text, View } from 'react-native';
 import { supabase } from '../../../lib/supabase';
-import { rm, waitDays, when } from '../codes';
-import { T, ts } from '../styles';
+import { penaltyText, rm, waitDays, when } from '../codes';
+import { Button, C, LoadFailed, LoadingCards, NothingHere, Section, Table, Tag, TagRow, t } from '../../../ui';
 import { TapauStanding } from '../types';
 
 interface Row extends TapauStanding {
@@ -33,11 +33,13 @@ function penalty(r: Row): string {
 export default function AdminTapauDemerits({ refreshing }: { refreshing: boolean }) {
     const [rows, setRows] = useState<Row[]>([]);
     const [loaded, setLoaded] = useState(false);
+    const [failed, setFailed] = useState<string | null>(null);
 
     const load = useCallback(async () => {
         const { data, error } = await supabase.rpc('admin_tapau_demerits');
         if (error) console.warn('[tapau] demerit overview failed:', error.message);
         else setRows((data ?? []) as Row[]);
+        setFailed(error?.message ?? null);
         setLoaded(true);
     }, []);
 
@@ -60,26 +62,30 @@ export default function AdminTapauDemerits({ refreshing }: { refreshing: boolean
         ]);
     }
 
-    if (!loaded) return null;
-    if (rows.length === 0) return <Text style={{ color: T.muted, fontSize: 14, marginBottom: 20 }}>No student has a penalty.</Text>;
+    if (!loaded) return <LoadingCards count={1} />;
     return (
-        <View style={{ marginBottom: 16 }}>
-            <Text style={{ fontSize: 16, fontWeight: '700', color: T.text, marginBottom: 8 }}>Tapau Buddy penalties</Text>
-            {rows.map((r) => (
-                <View key={r.student_id} style={[ts.card, r.suspended && { backgroundColor: '#fef2f2', borderColor: '#fecaca' }]}>
-                    <View style={ts.row}>
-                        <View style={{ flex: 1 }}>
-                            <Text style={ts.memberName}>{r.name ?? r.email ?? 'Student'}{r.desasiswa ? ` · ${r.desasiswa}` : ''}</Text>
-                            <Text style={ts.small}>{offences(r.demerits)} · {penalty(r)}</Text>
-                            {Number(r.owed) > 0 ? <Text style={ts.small}>Owes a buddy {rm(r.owed)}</Text> : null}
-                            {r.reasons.slice(0, 3).map((reason, i) => <Text key={i} style={ts.small}>• {reason}</Text>)}
-                        </View>
-                        <TouchableOpacity onPress={() => confirmClear(r)} hitSlop={8}>
-                            <Text style={{ color: T.purple, fontWeight: '700' }}>Clear</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            ))}
-        </View>
+        <Section title="Tapau Buddy penalties" count={failed ? undefined : rows.length}>
+            {failed ? <LoadFailed what="the penalties" error={failed} /> : rows.length === 0 ? <NothingHere>No student has a penalty.</NothingHere> : (
+                <Table
+                    columns={[{ label: 'Student', flex: 3 }, { label: 'Penalty now', flex: 4 }, { label: 'Why', flex: 4 }, { label: '', width: 96, end: true }]}
+                    rows={rows.map((r) => ({
+                        key: r.student_id,
+                        cells: [
+                            <View>
+                                <Text style={t.strong}>{r.name ?? r.email ?? 'Student'}</Text>
+                                {r.desasiswa ? <Text style={[t.small, { color: C.inkSoft }]}>{r.desasiswa}</Text> : null}
+                            </View>,
+                            <View style={{ gap: 4 }}>
+                                <TagRow><Tag label={offences(r.demerits)} tone={r.suspended ? 'danger' : r.demerits >= 2 ? 'warning' : 'neutral'} /></TagRow>
+                                <Text style={t.body}>{penalty(r)}</Text>
+                                {Number(r.owed) > 0 ? <Text style={t.body}>Owes a buddy {rm(r.owed)}</Text> : null}
+                            </View>,
+                            <View>{r.reasons.slice(0, 3).map((reason, i) => <Text key={i} style={t.body}>{penaltyText(reason)}</Text>)}</View>,
+                            <Button kind="outline" label="Clear" onPress={() => confirmClear(r)} />,
+                        ],
+                    }))}
+                />
+            )}
+        </Section>
     );
 }
