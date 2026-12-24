@@ -1,8 +1,8 @@
 import React from 'react';
-import { rm } from '../../lib/money';
-import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { Pressable, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { A } from './theme';
+import { rm } from '../../lib/money';
+import { AdminScroll, C, Card, Columns, LoadingCards, Notice, S, Section, StatRow, t } from '../../ui';
 import { AdminPage, Overview } from './types';
 
 interface Props {
@@ -13,18 +13,21 @@ interface Props {
 
 export default function OverviewPage({ data, error, onOpen }: Props) {
     if (!data) {
-        return error
-            ? <Text style={s.error}>Could not load the overview: {error}{'\n'}Has supabase/migrations/admin_panel.sql been run?</Text>
-            : <ActivityIndicator style={{ marginTop: 40 }} color={A.green} />;
+        return (
+            <AdminScroll>
+                {error
+                    ? <Notice icon="cloud-offline-outline" tone="danger" live title={`Could not load the overview: ${error}`} text="Has supabase/migrations/admin_panel.sql been run?" />
+                    : <LoadingCards count={2} />}
+            </AdminScroll>
+        );
     }
-    const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
-    const tasks: { page: AdminPage; count: number; label: string; hint: string }[] = [
-        { page: 'reports' as const, count: data.food_reports, label: plural(data.food_reports, 'food report'), hint: 'Uphold or dismiss' },
-        { page: 'tapau' as const, count: data.tapau_disputes, label: plural(data.tapau_disputes, 'Tapau Buddy dispute'), hint: 'Decide who was at fault' },
-        { page: 'appeals' as const, count: data.appeals, label: plural(data.appeals, 'appeal'), hint: 'From stalls and suspended students' },
-        { page: 'finance' as const, count: data.refunds, label: plural(data.refunds, 'refund request'), hint: 'Approve or deny' },
-        { page: 'stalls' as const, count: data.stalls_suspended, label: plural(data.stalls_suspended, 'stall suspended or on hold', 'stalls suspended or on hold'), hint: 'Check and reinstate' },
-    ].filter((t) => t.count > 0);
+    const tasks: { page: AdminPage; count: number; one: string; many?: string; hint: string }[] = [
+        { page: 'reports' as const, count: data.food_reports, one: 'food report', hint: 'Uphold or dismiss' },
+        { page: 'tapau' as const, count: data.tapau_disputes, one: 'Tapau Buddy dispute', hint: 'Decide who was at fault' },
+        { page: 'appeals' as const, count: data.appeals, one: 'appeal', hint: 'From stalls and suspended students' },
+        { page: 'finance' as const, count: data.refunds, one: 'refund request', hint: 'Approve or deny' },
+        { page: 'stalls' as const, count: data.stalls_suspended, one: 'stall suspended or on hold', many: 'stalls suspended or on hold', hint: 'Check and reinstate' },
+    ].filter((task) => task.count > 0);
 
     const figures = [
         { label: 'Meals rescued', value: String(data.meals_month) },
@@ -35,55 +38,52 @@ export default function OverviewPage({ data, error, onOpen }: Props) {
     ];
 
     return (
-        <ScrollView contentContainerStyle={s.content}>
-            <Text style={s.section}>Needs your decision</Text>
-            {tasks.length === 0 ? (
-                <View style={s.done}>
-                    <Ionicons name="checkmark-circle" size={22} color={A.green} />
-                    <Text style={s.doneText}>Nothing is waiting for you.</Text>
-                </View>
-            ) : (
-                <View style={s.list}>
-                    {tasks.map((t, i) => (
-                        <TouchableOpacity key={t.page} style={[s.task, i > 0 && s.divider]} onPress={() => onOpen(t.page)} accessibilityRole="button">
-                            <View style={{ flex: 1 }}>
-                                <Text style={s.taskLabel}>{t.label}</Text>
-                                <Text style={s.taskHint}>{t.hint}</Text>
-                            </View>
-                            <Ionicons name="chevron-forward" size={18} color={A.muted} />
-                        </TouchableOpacity>
-                    ))}
-                </View>
-            )}
-
-            <Text style={[s.section, { marginTop: 28 }]}>This month</Text>
-            <View style={s.figures}>
-                {figures.map((f) => (
-                    <View key={f.label} style={s.figure}>
-                        <Text style={s.figureValue}>{f.value}</Text>
-                        <Text style={s.figureLabel}>{f.label}</Text>
-                    </View>
-                ))}
-            </View>
-            <Text style={s.note}>Subscribers and the Pay Forward pool show today's totals.</Text>
-        </ScrollView>
+        <AdminScroll>
+            <Columns
+                side={(
+                    <Section title="This month">
+                        <Card style={{ paddingVertical: S.sm }}>
+                            {figures.map((f, i) => <StatRow key={f.label} label={f.label} value={f.value} last={i === figures.length - 1} />)}
+                        </Card>
+                        <Text style={[t.small, { color: C.inkSoft }]}>Subscribers and the Pay Forward pool show today's totals.</Text>
+                    </Section>
+                )}
+            >
+                <Section title="Needs your decision">
+                    {tasks.length === 0 ? (
+                        <Card style={s.done}>
+                            <Ionicons name="checkmark-circle-outline" size={24} color={C.ink} />
+                            <Text style={t.strong}>Nothing is waiting for you.</Text>
+                        </Card>
+                    ) : (
+                        <Card style={{ padding: 0 }}>
+                            {tasks.map((task, i) => {
+                                const label = task.count === 1 ? task.one : task.many ?? `${task.one}s`;
+                                return (
+                                    <Pressable
+                                        key={task.page} onPress={() => onOpen(task.page)} accessibilityRole="button" accessibilityLabel={`${task.count} ${label}. ${task.hint}`}
+                                        style={(state) => [s.task, i > 0 && s.line, (state.pressed || (state as { hovered?: boolean }).hovered) && { backgroundColor: C.ground }]}
+                                    >
+                                        <Text style={[t.display, s.count]}>{task.count}</Text>
+                                        <View style={{ flex: 1 }}>
+                                            <Text style={t.button}>{label[0].toUpperCase() + label.slice(1)}</Text>
+                                            <Text style={[t.body, { color: C.inkSoft }]}>{task.hint}</Text>
+                                        </View>
+                                        <Ionicons name="chevron-forward" size={20} color={C.action} />
+                                    </Pressable>
+                                );
+                            })}
+                        </Card>
+                    )}
+                </Section>
+            </Columns>
+        </AdminScroll>
     );
 }
 
 const s = StyleSheet.create({
-    content: { padding: 16, paddingBottom: 40 },
-    section: { fontSize: 16, fontWeight: '700', color: A.text, marginBottom: 10 },
-    list: { backgroundColor: A.card, borderRadius: 12, borderWidth: 1, borderColor: A.border },
-    task: { flexDirection: 'row', alignItems: 'center', padding: 16 },
-    divider: { borderTopWidth: 1, borderTopColor: A.border },
-    taskLabel: { fontSize: 15, fontWeight: '700', color: A.text },
-    taskHint: { fontSize: 13, color: A.muted, marginTop: 2 },
-    done: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: A.greenLight, borderRadius: 12, padding: 16 },
-    doneText: { fontSize: 15, color: A.green, fontWeight: '600' },
-    figures: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-    figure: { flexGrow: 1, flexBasis: 150, backgroundColor: A.card, borderRadius: 12, borderWidth: 1, borderColor: A.border, padding: 16 },
-    figureValue: { fontSize: 24, fontWeight: '700', color: A.text },
-    figureLabel: { fontSize: 13, color: A.muted, marginTop: 4 },
-    note: { fontSize: 12, color: A.muted, marginTop: 10 },
-    error: { margin: 16, color: A.red, fontSize: 14 },
+    task: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 80, paddingVertical: S.md, paddingHorizontal: S.lg },
+    line: { borderTopWidth: 1, borderTopColor: C.line },
+    count: { minWidth: 44, textAlign: 'right', marginRight: S.xs },
+    done: { flexDirection: 'row', alignItems: 'center', gap: S.md, backgroundColor: C.leafTint },
 });

@@ -1,9 +1,10 @@
 // The admin's own space: a side menu on a laptop, a menu button on a phone.
 // The same code runs in the browser (npx expo start --web) and in the app.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Modal, Pressable, ScrollView, StyleSheet, Text, TouchableOpacity, View, useWindowDimensions } from 'react-native';
+import { Modal, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../lib/supabase';
+import { AdminScroll, Button, C, IconName, Mark, R, S, Segments, t, useWide } from '../../ui';
 import AdminVendorAppeals from '../food-safety/components/AdminVendorAppeals';
 import AdminIncidentReviewScreen from '../food-safety/screens/AdminIncidentReviewScreen';
 import AdminFinanceScreen from '../membership/admin/AdminFinanceScreen';
@@ -13,16 +14,12 @@ import AdminTapauAppeals from '../tapau/components/AdminTapauAppeals';
 import AdminTapauDemerits from '../tapau/components/AdminTapauDemerits';
 import AdminTapauDisputes from '../tapau/components/AdminTapauDisputes';
 import OverviewPage from './OverviewPage';
-import { A } from './theme';
 import { AdminPage, Overview, PAGES } from './types';
-
-const WIDE = 820; // px: side menu from here up
 
 interface Props { email: string | undefined; onLogout: () => void }
 
 export default function AdminPanel({ email, onLogout }: Props) {
-    const { width } = useWindowDimensions();
-    const wide = width >= WIDE;
+    const wide = useWide();
     const [page, setPage] = useState<AdminPage>('overview');
     const [menuOpen, setMenuOpen] = useState(false);
     const [refreshKey, setRefreshKey] = useState(0);
@@ -53,29 +50,26 @@ export default function AdminPanel({ email, onLogout }: Props) {
     }
 
     const menu = (
-        <View style={[s.side, !wide && { paddingTop: 52 }]}>
+        <View style={[s.side, !wide && s.sideDrawer]}>
             <View style={s.brand}>
-                <Ionicons name="leaf" size={20} color="#86efac" />
-                <Text style={s.brandText}>EcoBite Admin</Text>
+                <Mark onInk size={34} />
+                <Text style={[t.button, { flex: 1, color: C.card }]}>EcoBite Admin</Text>
+                {!wide ? (
+                    <Pressable style={s.square} onPress={() => setMenuOpen(false)} accessibilityRole="button" accessibilityLabel="Close menu">
+                        <Ionicons name="close" size={24} color={C.card} />
+                    </Pressable>
+                ) : null}
             </View>
             <ScrollView style={{ flex: 1 }}>
-                {PAGES.map((p) => {
-                    const on = p.key === page;
-                    const waiting = p.waiting && overview ? Number(overview[p.waiting]) : 0;
-                    return (
-                        <TouchableOpacity key={p.key} style={[s.item, on && s.itemOn]} onPress={() => open(p.key)} accessibilityRole="button" accessibilityState={{ selected: on }}>
-                            <Ionicons name={p.icon} size={18} color={on ? '#fff' : A.sideText} />
-                            <Text style={[s.itemText, on && s.itemTextOn]}>{p.label}</Text>
-                            {waiting > 0 ? <View style={s.badge}><Text style={s.badgeText}>{waiting}</Text></View> : null}
-                        </TouchableOpacity>
-                    );
-                })}
+                {PAGES.map((p) => (
+                    <MenuItem
+                        key={p.key} label={p.label} icon={p.key === page ? p.iconOn : p.icon} on={p.key === page}
+                        waiting={p.waiting && overview ? Number(overview[p.waiting]) : 0} onPress={() => open(p.key)}
+                    />
+                ))}
             </ScrollView>
-            <Text style={s.email} numberOfLines={1}>{email}</Text>
-            <TouchableOpacity style={s.item} onPress={onLogout} accessibilityRole="button">
-                <Ionicons name="log-out-outline" size={18} color={A.sideText} />
-                <Text style={s.itemText}>Log out</Text>
-            </TouchableOpacity>
+            <Text style={[t.small, s.email]} numberOfLines={1}>{email}</Text>
+            <MenuItem label="Log out" icon="log-out-outline" onPress={onLogout} />
         </View>
     );
 
@@ -83,36 +77,30 @@ export default function AdminPanel({ email, onLogout }: Props) {
         <View style={s.root}>
             {wide ? menu : null}
             <View style={s.main}>
-                <View style={s.header}>
+                <View style={[s.header, wide && s.headerWide]}>
                     {!wide ? (
-                        <TouchableOpacity onPress={() => setMenuOpen(true)} hitSlop={10} accessibilityRole="button" accessibilityLabel="Open menu">
-                            <Ionicons name="menu" size={26} color={A.text} />
-                        </TouchableOpacity>
+                        <Pressable style={s.square} onPress={() => setMenuOpen(true)} accessibilityRole="button" accessibilityLabel="Open menu">
+                            <Ionicons name="menu" size={28} color={C.ink} />
+                        </Pressable>
                     ) : null}
-                    <Text style={s.title}>{PAGES.find((p) => p.key === page)?.label}</Text>
-                    <TouchableOpacity style={s.refresh} onPress={() => setRefreshKey((k) => k + 1)} accessibilityRole="button">
-                        <Ionicons name="refresh" size={16} color={A.green} />
-                        <Text style={s.refreshText}>Refresh</Text>
-                    </TouchableOpacity>
+                    <Text style={[wide ? t.display : t.title, { flex: 1 }]} numberOfLines={1} accessibilityRole="header">{PAGES.find((p) => p.key === page)?.label}</Text>
+                    <Button kind="quiet" icon="refresh" label="Refresh" onPress={() => setRefreshKey((k) => k + 1)} />
                 </View>
                 {/* The key reloads the page's data when Refresh is pressed */}
-                <View style={s.page} key={`${page}-${refreshKey}`}>
+                <View style={{ flex: 1 }} key={`${page}-${refreshKey}`}>
                     {page === 'overview' && <OverviewPage data={overview} error={error} onOpen={open} />}
-                    {page === 'reports' && <AdminIncidentReviewScreen show="reports" />}
-                    {page === 'tapau' && (
-                        <ScrollView contentContainerStyle={s.scroll}>
-                            <TapauPage onDecided={loadOverview} />
-                        </ScrollView>
-                    )}
+                    {page === 'reports' && <AdminIncidentReviewScreen show="reports" onDecided={loadOverview} />}
+                    {page === 'tapau' && <AdminScroll><TapauPage onDecided={loadOverview} /></AdminScroll>}
                     {page === 'appeals' && (
-                        <ScrollView contentContainerStyle={s.scroll} keyboardShouldPersistTaps="handled">
+                        <AdminScroll>
                             <AdminVendorAppeals onDecided={loadOverview} onOpenReports={() => open('reports')} />
                             <AdminTapauAppeals refreshing={false} onDecided={loadOverview} />
-                        </ScrollView>
+                        </AdminScroll>
                     )}
                     {page === 'stalls' && <StallsPage />}
                     {page === 'rewards' && <ManageRewardsScreen />}
-                    {page === 'finance' && <AdminFinanceScreen />}
+                    {/* The count in the menu and on the Overview is about refunds, so open those first */}
+                    {page === 'finance' && <AdminFinanceScreen start={Number(overview?.refunds) > 0 ? 'refunds' : 'pricing'} onDecided={loadOverview} />}
                 </View>
             </View>
 
@@ -128,6 +116,20 @@ export default function AdminPanel({ email, onLogout }: Props) {
     );
 }
 
+function MenuItem({ label, icon, on = false, waiting = 0, onPress }: { label: string; icon: IconName; on?: boolean; waiting?: number; onPress: () => void }) {
+    const color = on ? C.ink : C.line;
+    return (
+        <Pressable
+            onPress={onPress} accessibilityRole="button" accessibilityLabel={waiting > 0 ? `${label}, ${waiting} waiting` : label} accessibilityState={{ selected: on }} aria-selected={on}
+            style={({ pressed }) => [s.item, on && { backgroundColor: C.leafTint }, pressed && { opacity: 0.75 }]}
+        >
+            <Ionicons name={icon} size={20} color={color} />
+            <Text style={[on ? t.strong : t.body, { flex: 1, color }]}>{label}</Text>
+            {waiting > 0 ? <View style={s.badge}><Text style={t.smallStrong}>{waiting}</Text></View> : null}
+        </Pressable>
+    );
+}
+
 /** Deciding a dispute can add a penalty, so the penalty list below reloads with it. */
 function TapauPage({ onDecided }: { onDecided: () => void }) {
     const [key, setKey] = useState(0);
@@ -139,45 +141,35 @@ function TapauPage({ onDecided }: { onDecided: () => void }) {
     );
 }
 
+const STALL_VIEWS: { key: 'demerits' | 'partners'; label: string }[] = [
+    { key: 'demerits', label: 'Demerits' },
+    { key: 'partners', label: 'Partner stalls' },
+];
+
 function StallsPage() {
+    const wide = useWide();
     const [view, setView] = useState<'demerits' | 'partners'>('demerits');
     return (
         <View style={{ flex: 1 }}>
-            <View style={s.tabs}>
-                {([['demerits', 'Demerits'], ['partners', 'Partner stalls']] as const).map(([k, label]) => (
-                    <TouchableOpacity key={k} style={[s.tab, view === k && s.tabOn]} onPress={() => setView(k)} accessibilityRole="tab" accessibilityState={{ selected: view === k }}>
-                        <Text style={[s.tabText, view === k && s.tabTextOn]}>{label}</Text>
-                    </TouchableOpacity>
-                ))}
-            </View>
+            <View style={[s.tabs, wide && s.tabsWide]}><Segments items={STALL_VIEWS} value={view} onChange={setView} /></View>
             {view === 'demerits' ? <AdminIncidentReviewScreen show="stalls" /> : <PartnerStallsScreen />}
         </View>
     );
 }
 
 const s = StyleSheet.create({
-    root: { flex: 1, flexDirection: 'row', backgroundColor: A.bg },
-    side: { width: 236, backgroundColor: A.side, paddingVertical: 20, paddingHorizontal: 12 },
-    brand: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingHorizontal: 10, marginBottom: 20 },
-    brandText: { color: '#fff', fontSize: 16, fontWeight: '700' },
-    item: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 12, paddingHorizontal: 10, borderRadius: 8, marginBottom: 2 },
-    itemOn: { backgroundColor: 'rgba(255,255,255,0.12)' },
-    itemText: { flex: 1, color: A.sideText, fontSize: 14, fontWeight: '500' },
-    itemTextOn: { color: '#fff', fontWeight: '700' },
-    badge: { minWidth: 22, borderRadius: 11, backgroundColor: '#fbbf24', paddingHorizontal: 6, paddingVertical: 2, alignItems: 'center' },
-    badgeText: { color: '#451a03', fontSize: 12, fontWeight: '700' },
-    email: { color: A.sideText, fontSize: 12, paddingHorizontal: 10, marginTop: 12, marginBottom: 4 },
+    root: { flex: 1, flexDirection: 'row', backgroundColor: C.ground },
+    side: { width: 224, backgroundColor: C.ink, paddingVertical: S.lg, paddingHorizontal: S.md },
+    sideDrawer: { width: 288, paddingTop: Platform.OS === 'web' ? S.lg : 52 }, // clear of the status bar
+    brand: { flexDirection: 'row', alignItems: 'center', gap: S.sm, minHeight: 44, paddingLeft: S.xs, marginBottom: S.lg },
+    square: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+    item: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 48, paddingHorizontal: S.md, borderRadius: R.control, marginBottom: S.xs },
+    badge: { minWidth: 26, borderRadius: R.pill, backgroundColor: C.kunyit, paddingHorizontal: S.sm, paddingVertical: 3, alignItems: 'center' },
+    email: { color: C.line, paddingHorizontal: S.md, marginVertical: S.sm },
     main: { flex: 1, minWidth: 0 },
-    header: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 16, paddingVertical: 14, backgroundColor: A.card, borderBottomWidth: 1, borderBottomColor: A.border },
-    title: { flex: 1, fontSize: 20, fontWeight: '700', color: A.text },
-    refresh: { flexDirection: 'row', alignItems: 'center', gap: 6, paddingVertical: 8, paddingHorizontal: 10 },
-    refreshText: { color: A.green, fontWeight: '700', fontSize: 14 },
-    page: { flex: 1, width: '100%', maxWidth: 1400 },
-    scroll: { padding: 16, paddingBottom: 40 },
-    drawer: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(15,23,42,0.5)', paddingTop: 0 },
-    tabs: { flexDirection: 'row', gap: 20, paddingHorizontal: 16, borderBottomWidth: 1, borderBottomColor: A.border },
-    tab: { paddingVertical: 12, borderBottomWidth: 2, borderBottomColor: 'transparent' },
-    tabOn: { borderBottomColor: A.green },
-    tabText: { fontSize: 14, color: A.muted, fontWeight: '600' },
-    tabTextOn: { color: A.green, fontWeight: '700' },
+    header: { flexDirection: 'row', alignItems: 'center', gap: S.xs, paddingLeft: S.xs, paddingRight: S.lg, paddingVertical: S.sm, borderBottomWidth: 1, borderBottomColor: C.line },
+    headerWide: { maxWidth: 1200, paddingLeft: 28, paddingRight: 28 - S.xs, paddingTop: S.lg, paddingBottom: 0, borderBottomWidth: 0 },
+    drawer: { flex: 1, flexDirection: 'row', backgroundColor: C.backdrop },
+    tabs: { paddingHorizontal: S.lg, paddingTop: S.lg },
+    tabsWide: { width: 420, paddingLeft: 28, paddingRight: 0 },
 });
