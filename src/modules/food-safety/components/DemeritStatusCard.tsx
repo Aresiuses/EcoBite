@@ -6,6 +6,7 @@ import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
+import { C, Card, PlainBar, S, t } from '../../../ui';
 import AppealBox from './AppealBox';
 
 export interface DemeritStatus {
@@ -61,9 +62,9 @@ export default function DemeritStatusCard({ status }: { status: DemeritStatus | 
   const { active_points: pts, warning_at, suspend_at, is_suspended, suspension_reason } = status;
   if (pts <= 0 && !is_suspended) return null;
 
-  const tone = is_suspended ? 'bad' : pts >= warning_at ? 'warn' : 'info';
-  const palette = PALETTE[tone];
-  const progress = Math.min(1, pts / Math.max(1, suspend_at));
+  const warned = pts >= warning_at;
+  const color = is_suspended ? C.cili : warned ? C.kunyitText : C.ink;
+  const background = is_suspended ? C.ciliTint : warned ? C.kunyitTint : C.card;
 
   let title: string;
   let body: string;
@@ -83,43 +84,41 @@ export default function DemeritStatusCard({ status }: { status: DemeritStatus | 
 
   return (
     <>
-    <View style={[s.card, { backgroundColor: palette.bg, borderColor: palette.border }]}>
-      <View style={s.row}>
-        <Ionicons name={is_suspended ? 'ban' : 'warning'} size={18} color={palette.fg} />
-        <Text style={[s.title, { color: palette.fg }]}>{title}</Text>
-      </View>
-      <Text style={s.body}>{body}</Text>
+      <Card style={{ backgroundColor: background }}>
+        <View style={s.head}>
+          <Ionicons name={is_suspended ? 'ban' : 'warning-outline'} size={24} color={color} />
+          <Text style={[t.title, { flex: 1, color }]} accessibilityRole="header">{title}</Text>
+        </View>
+        <Text style={t.body}>{body}</Text>
 
-      <View style={s.track}>
-        <View style={[s.fill, { width: `${progress * 100}%`, backgroundColor: palette.fg }]} />
-        <View style={[s.marker, { left: `${(warning_at / suspend_at) * 100}%` }]} />
-      </View>
+        <View style={s.bar}>
+          <PlainBar share={pts / Math.max(1, suspend_at)} tone={is_suspended ? 'danger' : 'warning'} />
+          <View style={[s.marker, { left: `${(warning_at / Math.max(1, suspend_at)) * 100}%` }]} aria-hidden />
+        </View>
+        <Text style={t.small}>{pts} of {suspend_at} points. Warning at {warning_at}, suspended at {suspend_at}.</Text>
 
-      {status.recent.slice(0, 3).map((d, i) => (
-        <Text key={i} style={s.item}>
-          +{d.points} · {ISSUE_LABEL[d.issue_type ?? 'other'] ?? d.issue_type} · expires{' '}
-          {new Date(d.expires_at).toLocaleDateString([], { day: 'numeric', month: 'short' })}
-        </Text>
-      ))}
-    </View>
-    {is_suspended ? <AppealBox kind="vendor" /> : null}
+        {status.recent.length > 0 ? (
+          <View style={s.recent}>
+            {status.recent.slice(0, 3).map((d, i) => (
+              <View key={i} style={s.item}>
+                <Text style={[t.strong, s.points]}>+{d.points}</Text>
+                <Text style={[t.body, { flex: 1 }]}>{ISSUE_LABEL[d.issue_type ?? 'other'] ?? d.issue_type}</Text>
+                <Text style={t.small}>expires {new Date(d.expires_at).toLocaleDateString([], { day: 'numeric', month: 'short' })}</Text>
+              </View>
+            ))}
+          </View>
+        ) : null}
+      </Card>
+      {is_suspended ? <AppealBox kind="vendor" /> : null}
     </>
   );
 }
 
-const PALETTE = {
-  info: { bg: '#eff6ff', border: '#bfdbfe', fg: '#1d4ed8' },
-  warn: { bg: '#fffbeb', border: '#fde68a', fg: '#b45309' },
-  bad: { bg: '#fef2f2', border: '#fecaca', fg: '#dc2626' },
-};
-
 const s = StyleSheet.create({
-  card: { borderWidth: 1, borderRadius: 12, padding: 12, marginBottom: 12, gap: 6 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  title: { fontSize: 14, fontWeight: '800', flex: 1 },
-  body: { fontSize: 12, color: '#334155', lineHeight: 17 },
-  track: { height: 6, borderRadius: 3, backgroundColor: '#e2e8f0', overflow: 'hidden', marginTop: 2 },
-  fill: { height: 6, borderRadius: 3 },
-  marker: { position: 'absolute', top: 0, bottom: 0, width: 2, backgroundColor: '#0f172a', opacity: 0.35 },
-  item: { fontSize: 11, color: '#475569' },
+  head: { flexDirection: 'row', gap: S.sm, marginBottom: S.xs },
+  bar: { marginTop: S.md, marginBottom: S.xs },
+  marker: { position: 'absolute', top: -3, bottom: -3, width: 2, marginLeft: -1, backgroundColor: C.ink },
+  recent: { marginTop: S.md, gap: S.xs },
+  item: { flexDirection: 'row', alignItems: 'baseline', gap: S.sm },
+  points: { width: 28 },
 });
