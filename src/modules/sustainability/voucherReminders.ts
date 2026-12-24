@@ -89,8 +89,8 @@ export async function syncVoucherReminders(studentId: string): Promise<void> {
                 : 'Use it at any EcoBite vendor';
 
             const reminders = [
-                { key: '2d', at: friendlyTime(expires - 2 * DAY_MS), title: `⏰ 2 days left: ${title}`, body: `${where} before it expires. Code ${v.redemption_code}.` },
-                { key: '1d', at: friendlyTime(expires - 1 * DAY_MS), title: `⚠️ Last day tomorrow: ${title}`, body: `Your voucher expires in about 1 day. ${where} as soon as possible. Code ${v.redemption_code}.` },
+                { key: '2d', at: friendlyTime(expires - 2 * DAY_MS), title: `2 days left: ${title}`, body: `${where} before it expires. Code ${v.redemption_code}.` },
+                { key: '1d', at: friendlyTime(expires - 1 * DAY_MS), title: `Last day tomorrow: ${title}`, body: `Your voucher expires in about 1 day. ${where} as soon as possible. Code ${v.redemption_code}.` },
             ];
 
             for (const r of reminders) {

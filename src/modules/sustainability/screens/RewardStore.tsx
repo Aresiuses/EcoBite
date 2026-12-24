@@ -78,7 +78,7 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
         }
         Alert.alert(
             'Redeem reward?',
-            `${reward.title ?? reward.reward_name}\n📍 Collect at: ${where.label}\nValid for 7 days.\n\n${reward.points_cost} pts will be deducted.\nBalance after: ${balance - reward.points_cost} pts`,
+            `${reward.title ?? reward.reward_name}\nCollect at: ${where.label}\nValid for 7 days.\n\n${reward.points_cost} pts will be deducted.\nBalance after: ${balance - reward.points_cost} pts`,
             [
                 { text: 'Cancel', style: 'cancel' },
                 { text: 'Redeem', onPress: () => redeem(reward) },
