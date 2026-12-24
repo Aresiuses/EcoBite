@@ -160,8 +160,7 @@ still make sense.
 
 - **Ionicons only**; it is already installed. Outline normally, filled when selected.
 - The 24 files with emoji or symbols used as icons (such as 🛍 💚 📍 ⚠ 🚩 🔍 ★ ✓) get Ionicons.
-- Wording stays the same. Emoji inside **phone notifications** stay, because notifications are
-  off limits for this redesign.
+- Wording stays the same. No emoji in titles, pop-ups or phone notifications either.
 - "A · B · C" lines are split: stall and cafeteria on their own lines, numbers in their own places.
 - The bar mark is a simple lunchbox, smile and bitten leaf, drawn with `react-native-svg` (already
   installed). The full logo is used only on Login, from a copy about 512 px wide. The 6.7 MB
@@ -179,6 +178,7 @@ objects are removed as their last screens move over.
 | `Notice` | icon, title, text, optional tap. Replaces today's banner styles |
 | `BannerHost` | dark banner at the top while the app is open: chat, Tapau and voucher reminders. 6 seconds, with a close button. Replaces the phone pop-up only while the app is open |
 | `SegmentsHeader` | `Segments` fixed above a scrolling screen, with space and a line so cards never touch it |
+| `AlertHost` | our own pop-up for every `Alert.alert` on Android: centred, up to 400 px wide, buttons in the order given. Cancel is an outline, punishing or deleting is red. The back button means Cancel. Several wait in line. If it can't be drawn, the system pop-up is used. iPhones keep the system one; browsers use `webAlert.ts` with the same look |
 | `Field` | label, input, hint. Shows focus. Labels stay visible while typing |
 | `Chip` | single or multi select; red tone for allergens |
 | `Tag` / `Status` | small facts (Halal) / states (Active, Refunded). Always words, never colour alone |

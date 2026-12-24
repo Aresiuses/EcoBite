@@ -1,5 +1,5 @@
 // react-native-web ships Alert.alert as an empty function, so in a browser every confirmation and error
-// would silently do nothing. This draws the same pop-up with plain HTML. Phones keep the native one.
+// would silently do nothing. This draws the same pop-up with plain HTML. Android has its own in src/ui/AlertHost.tsx.
 import { Alert, AlertButton, Platform } from 'react-native';
 
 function show(title: string, message?: string, buttons?: AlertButton[]) {
@@ -29,13 +29,15 @@ function show(title: string, message?: string, buttons?: AlertButton[]) {
     list.forEach((b) => {
         const el = doc.createElement('button');
         el.textContent = b.text ?? 'OK';
-        const look = b.style === 'cancel' ? 'background:#EDF4E6;color:#123B2E' : b.style === 'destructive' ? 'background:#B3261E;color:#fff' : 'background:#137A3B;color:#fff';
-        el.setAttribute('style', `border:0;border-radius:14px;min-height:48px;padding:10px 18px;font:17px/22px Fredoka_600SemiBold,system-ui,sans-serif;cursor:pointer;${look}`);
+        const look = b.style === 'cancel' ? 'background:#fff;color:#137A3B;border-color:#137A3B' : b.style === 'destructive' ? 'background:#B3261E;color:#fff' : 'background:#137A3B;color:#fff';
+        el.setAttribute('style', `border:1.5px solid transparent;border-radius:14px;min-height:48px;padding:10px 18px;font:17px/22px Fredoka_600SemiBold,system-ui,sans-serif;cursor:pointer;${look}`);
         el.onclick = () => close(b);
         row.appendChild(el);
     });
     dialog.oncancel = (e: any) => { // Esc key
         e.preventDefault();
+        // The sheet behind listens for the same key being let go, and would close as well
+        doc.addEventListener('keyup', (up: any) => { if (up.key === 'Escape') up.stopPropagation(); }, { capture: true, once: true });
         close(list.find((b) => b.style === 'cancel') ?? (list.length === 1 ? list[0] : undefined));
     };
     doc.body.appendChild(dialog);
@@ -47,7 +49,7 @@ if (Platform.OS === 'web') {
     // Browsers draw placeholders in the text colour, which makes empty boxes look filled in
     const style = (globalThis as any).document?.createElement('style');
     if (style) {
-        style.textContent = '::placeholder { color: #4C6459 !important; opacity: 1; }';
+        style.textContent = '::placeholder { color: #4C6459 !important; opacity: 1; } dialog::backdrop { background: rgba(18,59,46,0.6); }';
         (globalThis as any).document.head.appendChild(style);
     }
 }

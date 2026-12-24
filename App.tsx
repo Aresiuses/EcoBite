@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { SafeAreaView, View, StyleSheet, Platform, StatusBar, ActivityIndicator } from 'react-native';
 import { useFonts } from 'expo-font';
 import { Session } from '@supabase/supabase-js';
-import './src/lib/webAlert'; // pop-ups in the browser
+import './src/lib/webAlert'; // pop-ups in the browser (Android: src/ui/AlertHost.tsx)
 import './src/lib/foregroundNotices'; // phone notifications while the app is open
 import { supabase } from './src/lib/supabase';
 import AdminPanel from './src/modules/admin/AdminPanel';
@@ -13,7 +13,7 @@ import ActiveListingsScreen from './src/modules/vendor/screens/ActiveListingScre
 import QrScannerScreen from './src/modules/vendor/screens/QrScannerScreen';
 import WasteAnalyticsScreen from './src/modules/vendor/screens/WasteAnalyticsScreen';
 import StudentNavigator, { StudentTab } from './src/modules/student/StudentNavigator';
-import { BannerHost, C, FONT_FILES, TabBar, TabConfig, TopBar } from './src/ui';
+import { AlertHost, BannerHost, C, FONT_FILES, TabBar, TabConfig, TopBar } from './src/ui';
 
 type Role = 'student' | 'vendor' | 'admin';
 type VendorTab = 'quick-drop' | 'inventory' | 'scan' | 'analytics' | 'profile';
@@ -34,7 +34,12 @@ const STUDENT_TABS: TabConfig<StudentTab>[] = [
     { key: 'profile', label: 'Profile', activeIcon: 'person-circle', inactiveIcon: 'person-circle-outline' },
 ];
 
+/** AlertHost sits outside the screens, so a pop-up survives logging in or out. */
 export default function App() {
+    return <><Screens /><AlertHost /></>;
+}
+
+function Screens() {
     const [fontsLoaded, fontError] = useFonts(FONT_FILES); // on an error the phone's own font is used
     const [session, setSession] = useState<Session | null>(null);
     const [role, setRole] = useState<Role | null>(null);

@@ -1,11 +1,15 @@
 // Sheet: bottom sheet on a phone, centred dialog in a wide browser. Scrolls when it is taller than the screen.
 // FullSheet: covers the whole screen, with a Back button, for reading, chatting and long forms.
-import React from 'react';
+import React, { useEffect } from 'react';
 import { KeyboardAvoidingView, Modal, Platform, ScrollView, StatusBar, StyleSheet, Text, View, useWindowDimensions } from 'react-native';
 import QRCode from 'react-native-qrcode-svg';
+import { sheetOpened } from '../lib/alertQueue';
 import BannerHost from './BannerHost';
 import Button from './Button';
 import { C, R, S, WIDE, page, t } from './theme';
+
+/** Keeps an open pop-up in front of a sheet that opens after it. */
+const useBelowAlerts = (visible: boolean) => useEffect(() => { if (visible) sheetOpened(); }, [visible]);
 
 interface Props {
     visible: boolean;
@@ -17,6 +21,7 @@ interface Props {
 
 export default function Sheet({ visible, onClose, children, tone = 'plain', top }: Props) {
     const wide = useWindowDimensions().width >= WIDE;
+    useBelowAlerts(visible);
     return (
         <Modal visible={visible} transparent animationType={wide ? 'fade' : 'slide'} onRequestClose={onClose}>
             <KeyboardAvoidingView style={[s.backdrop, wide && s.backdropWide]} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
@@ -39,6 +44,7 @@ interface FullProps {
 }
 
 export function FullSheet({ visible, onClose, title, sub, children }: FullProps) {
+    useBelowAlerts(visible);
     return (
         <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
             <KeyboardAvoidingView style={s.full} behavior="padding">

@@ -1,6 +1,7 @@
 export * from './theme';
 export { default as Button } from './Button';
 export type { IconName } from './Button';
+export { default as AlertHost } from './AlertHost';
 export { default as BannerHost } from './BannerHost';
 export { default as Card } from './Card';
 export { default as Field } from './Field';
