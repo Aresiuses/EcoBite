@@ -1,11 +1,10 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { rm } from '../../../lib/money';
-import {
-    View, Text, TouchableOpacity, ScrollView, StyleSheet,
-    ActivityIndicator, Alert, RefreshControl
-} from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { supabase } from '../../../lib/supabase';
 import { Vendor, SurplusListing } from '../../../types/database';
+import VendorPage, { VendorLoading } from '../components/VendorPage';
+import { Button, C, Card, CardLabel, Notice, R, S, StatRow, t } from '../../../ui';
 
 const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -30,6 +29,7 @@ interface DayMetric {
 export default function WasteAnalyticsScreen() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
+    const [loadError, setLoadError] = useState<string | null>(null); // so a failed load never looks like zero drops
     const [seeding, setSeeding] = useState(false);
     const [vendor, setVendor] = useState<Vendor | null>(null);
 
@@ -67,6 +67,7 @@ export default function WasteAnalyticsScreen() {
             .eq('vendor_id', vendorData.id)
             .order('created_at', { ascending: false });
 
+        setLoadError(error?.message ?? null);
         if (error || !listings) {
             setLoading(false);
             return;
@@ -257,162 +258,108 @@ export default function WasteAnalyticsScreen() {
         }
     }
 
-    if (loading) return <ActivityIndicator style={{ flex: 1 }} size="large" color="#16a34a" />;
+    if (loading) return <VendorLoading />;
 
     const maxDayTotal = Math.max(1, ...weeklyStats.map((d) => d.totalListed));
     const topRecommendations = dishBreakdown.filter((d) => d.recommendedReductionPct > 0);
+    const barHeight = (n: number) => Math.round((n / maxDayTotal) * CHART);
 
     return (
-        <ScrollView
-            style={styles.container}
-            contentContainerStyle={{ paddingBottom: 40 }}
-            refreshControl={<RefreshControl refreshing={refreshing} onRefresh={onRefresh} />}
+        <VendorPage
+            title="Overproduction Analytics" sub="Weekly surplus patterns & batch prep recommendations"
+            refreshing={refreshing} onRefresh={onRefresh}
         >
-            <View style={styles.headerRow}>
-                <View style={{ flex: 1 }}>
-                    <Text style={styles.header}>Overproduction Analytics</Text>
-                    <Text style={styles.subtext}>Weekly surplus patterns & batch prep recommendations</Text>
-                </View>
-                <TouchableOpacity style={styles.seedBtn} onPress={handleSeedSampleHistory} disabled={seeding}>
-                    <Text style={styles.seedBtnText}>{seeding ? '...' : '+ Demo Data'}</Text>
-                </TouchableOpacity>
-            </View>
+            {loadError ? (
+                <Notice icon="cloud-offline-outline" tone="danger" live title="Could not load your stats" text={`${loadError}\nTap to try again.`} onPress={loadAnalytics} />
+            ) : null}
 
-            {/* Top KPI Summary Grid */}
-            <View style={styles.kpiGrid}>
-                <View style={styles.kpiCard}>
-                    <Text style={styles.kpiValue}>
-                        {totalRescuedPortions}/{totalListedPortions}
-                    </Text>
-                    <Text style={styles.kpiLabel}>Portions Rescued</Text>
-                </View>
-                <View style={styles.kpiCard}>
-                    <Text style={[styles.kpiValue, { color: '#16a34a' }]}>
-                        {rm(totalRevenueRecovered)}
-                    </Text>
-                    <Text style={styles.kpiLabel}>Loss Recovered</Text>
-                </View>
-                <View style={styles.kpiCard}>
-                    <Text style={[styles.kpiValue, { color: '#0284c7' }]}>
-                        {totalCo2DivertedKg.toFixed(1)} kg
-                    </Text>
-                    <Text style={styles.kpiLabel}>CO₂e Prevented</Text>
-                </View>
-            </View>
+            <Card style={s.list}>
+                <StatRow label="Portions rescued" value={`${totalRescuedPortions}/${totalListedPortions}`} />
+                <StatRow label="Loss recovered" value={rm(totalRevenueRecovered)} />
+                <StatRow label="CO₂e prevented" value={`${totalCo2DivertedKg.toFixed(1)} kg`} last />
+            </Card>
 
-            {/* Automated Procurement Recommendations Banner */}
-            <Text style={styles.sectionTitle}>Procurement Optimization Alerts</Text>
-            {topRecommendations.length === 0 ? (
-                <View style={styles.infoBox}>
-                    <Text style={styles.infoText}>
+            <Text style={s.section} accessibilityRole="header">Procurement optimization alerts</Text>
+            <Card>
+                {topRecommendations.length === 0 ? (
+                    <Text style={t.body}>
                         No chronic overproduction alerts yet. Publish surplus drops across multiple days (or tap "+ Demo Data") to generate batch recommendations.
                     </Text>
-                </View>
-            ) : (
-                topRecommendations.map((dish) => (
-                    <View key={dish.itemName} style={styles.alertCard}>
-                        <Text style={styles.alertBadge}>ACTIONABLE PROCUREMENT INSIGHT</Text>
-                        <Text style={styles.alertTitle}>
-                            Reduce {dish.itemName} batch prep by ~{dish.recommendedReductionPct}%
-                        </Text>
-                        <Text style={styles.alertDesc}>
-                            Logged as surplus {dish.occurrences} time(s) ({dish.totalListed} total leftover portions, {dish.unsoldRatePct}% uncollected after closing).
-                        </Text>
-                    </View>
-                ))
-            )}
-
-            {/* Weekly Surplus Distribution Bar Chart */}
-            <Text style={styles.sectionTitle}>Surplus Volume by Day of Week</Text>
-            <View style={styles.chartCard}>
-                <View style={styles.legendRow}>
-                    <View style={styles.legendItem}>
-                        <View style={[styles.legendDot, { backgroundColor: '#16a34a' }]} />
-                        <Text style={styles.legendText}>Rescued</Text>
-                    </View>
-                    <View style={styles.legendItem}>
-                        <View style={[styles.legendDot, { backgroundColor: '#f59e0b' }]} />
-                        <Text style={styles.legendText}>Unsold / Expired</Text>
-                    </View>
-                </View>
-
-                <View style={styles.barsContainer}>
-                    {weeklyStats.map((day) => {
-                        const rescuedHeight = Math.round((day.totalRescued / maxDayTotal) * 110);
-                        const unsoldHeight = Math.round((day.totalUnsold / maxDayTotal) * 110);
-
-                        return (
-                            <View key={day.dayIndex} style={styles.barColumn}>
-                                <Text style={styles.barTopCount}>
-                                    {day.totalListed > 0 ? day.totalListed : ''}
+                ) : (
+                    <>
+                        <CardLabel icon="bulb-outline" label="Actionable procurement insight" />
+                        {topRecommendations.map((dish, i) => (
+                            <View key={dish.itemName} style={i > 0 && s.advice}>
+                                <Text style={t.button}>Reduce {dish.itemName} batch prep by ~{dish.recommendedReductionPct}%</Text>
+                                <Text style={t.body}>
+                                    Logged as surplus {dish.occurrences} time(s) ({dish.totalListed} total leftover portions, {dish.unsoldRatePct}% uncollected after closing).
                                 </Text>
-                                <View style={styles.barTrack}>
-                                    {unsoldHeight > 0 && (
-                                        <View style={[styles.barSegmentUnsold, { height: unsoldHeight }]} />
-                                    )}
-                                    {rescuedHeight > 0 && (
-                                        <View style={[styles.barSegmentRescued, { height: rescuedHeight }]} />
-                                    )}
-                                </View>
-                                <Text style={styles.barDayLabel}>{day.dayLabel}</Text>
                             </View>
-                        );
-                    })}
-                </View>
-            </View>
+                        ))}
+                    </>
+                )}
+            </Card>
 
-            {/* Per-Dish Breakdown Table */}
-            <Text style={styles.sectionTitle}>Dish Overproduction Breakdown</Text>
-            {dishBreakdown.map((dish) => (
-                <View key={dish.itemName} style={styles.dishRow}>
-                    <View style={{ flex: 1 }}>
-                        <Text style={styles.dishName}>{dish.itemName}</Text>
-                        <Text style={styles.dishMeta}>
-                            {dish.occurrences} drop(s) • {dish.totalRescued} rescued • {dish.totalUnsold} expired
-                        </Text>
-                    </View>
-                    <View style={styles.dishBadge}>
-                        <Text style={styles.dishBadgeText}>{dish.totalListed} total</Text>
-                    </View>
+            <Text style={s.section} accessibilityRole="header">Surplus volume by day of week</Text>
+            <Card>
+                {/* Rescued is solid and unsold is hollow, so the two differ without colour as well */}
+                <View style={s.legend}>
+                    <View style={s.legendItem}><View style={[s.swatch, s.rescued]} /><Text style={t.small}>Rescued</Text></View>
+                    <View style={s.legendItem}><View style={[s.swatch, s.unsold]} /><Text style={t.small}>Unsold / expired</Text></View>
                 </View>
-            ))}
-        </ScrollView>
+                <View style={s.chart}>
+                    {weeklyStats.map((day) => (
+                        <View
+                            key={day.dayIndex} style={s.day} accessible
+                            accessibilityLabel={`${day.dayLabel}: ${day.totalListed} listed, ${day.totalRescued} rescued, ${day.totalUnsold} unsold`}
+                        >
+                            <Text style={[t.smallStrong, s.total]}>{day.totalListed > 0 ? day.totalListed : ''}</Text>
+                            <View style={s.track}>
+                                {day.totalUnsold > 0 ? <View style={[s.unsold, { height: barHeight(day.totalUnsold) }]} /> : null}
+                                {day.totalRescued > 0 ? <View style={[s.rescued, { height: barHeight(day.totalRescued) }]} /> : null}
+                            </View>
+                            <Text style={t.small}>{day.dayLabel}</Text>
+                        </View>
+                    ))}
+                </View>
+            </Card>
+
+            <Text style={s.section} accessibilityRole="header">Dish overproduction breakdown</Text>
+            <Card style={dishBreakdown.length > 0 && s.list}>
+                {dishBreakdown.length === 0 ? <Text style={t.body}>No drops yet.</Text> : null}
+                {dishBreakdown.map((dish, i) => (
+                    <View key={dish.itemName} style={[s.dish, i > 0 && s.line]}>
+                        <View style={{ flex: 1 }}>
+                            <Text style={t.strong}>{dish.itemName}</Text>
+                            <Text style={[t.small, { color: C.inkSoft }]}>
+                                {dish.occurrences} drop(s), {dish.totalRescued} rescued, {dish.totalUnsold} expired
+                            </Text>
+                        </View>
+                        <Text style={t.button}>{dish.totalListed} total</Text>
+                    </View>
+                ))}
+            </Card>
+
+            <Button kind="outline" icon="add" label="Demo Data" onPress={handleSeedSampleHistory} loading={seeding} />
+        </VendorPage>
     );
 }
 
-const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#f8fafc', padding: 20 },
-    headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-start', marginBottom: 16 },
-    header: { fontSize: 22, fontWeight: '700', color: '#0f172a' },
-    subtext: { fontSize: 13, color: '#64748b', marginTop: 2 },
-    seedBtn: { backgroundColor: '#e2e8f0', paddingHorizontal: 10, paddingVertical: 6, borderRadius: 8 },
-    seedBtnText: { fontSize: 12, fontWeight: '700', color: '#334155' },
-    kpiGrid: { flexDirection: 'row', gap: 8, marginBottom: 18 },
-    kpiCard: { flex: 1, backgroundColor: '#fff', padding: 12, borderRadius: 12, borderWidth: 1, borderColor: '#e2e8f0', alignItems: 'center' },
-    kpiValue: { fontSize: 17, fontWeight: '800', color: '#0f172a' },
-    kpiLabel: { fontSize: 11, color: '#64748b', marginTop: 3, fontWeight: '600', textAlign: 'center' },
-    sectionTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginTop: 8, marginBottom: 10 },
-    infoBox: { backgroundColor: '#fff', padding: 14, borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 14 },
-    infoText: { fontSize: 13, color: '#64748b', lineHeight: 18 },
-    alertCard: { backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fcd34d', borderRadius: 12, padding: 14, marginBottom: 10 },
-    alertBadge: { fontSize: 10, fontWeight: '800', color: '#b45309', letterSpacing: 0.5, marginBottom: 3 },
-    alertTitle: { fontSize: 15, fontWeight: '700', color: '#78350f', marginBottom: 3 },
-    alertDesc: { fontSize: 12, color: '#92400e', lineHeight: 17 },
-    chartCard: { backgroundColor: '#fff', borderRadius: 12, padding: 16, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 16 },
-    legendRow: { flexDirection: 'row', gap: 16, marginBottom: 12 },
-    legendItem: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    legendDot: { width: 10, height: 10, borderRadius: 5 },
-    legendText: { fontSize: 12, color: '#475569', fontWeight: '600' },
-    barsContainer: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'flex-end', height: 150, paddingTop: 10 },
-    barColumn: { flex: 1, alignItems: 'center' },
-    barTopCount: { fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 4, height: 14 },
-    barTrack: { width: 22, height: 110, backgroundColor: '#f1f5f9', borderRadius: 6, justifyContent: 'flex-end', overflow: 'hidden' },
-    barSegmentRescued: { width: '100%', backgroundColor: '#16a34a' },
-    barSegmentUnsold: { width: '100%', backgroundColor: '#f59e0b' },
-    barDayLabel: { fontSize: 12, fontWeight: '600', color: '#334155', marginTop: 6 },
-    dishRow: { flexDirection: 'row', alignItems: 'center', backgroundColor: '#fff', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 8 },
-    dishName: { fontSize: 14, fontWeight: '700', color: '#0f172a' },
-    dishMeta: { fontSize: 12, color: '#64748b', marginTop: 2 },
-    dishBadge: { backgroundColor: '#f1f5f9', paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8 },
-    dishBadgeText: { fontSize: 12, fontWeight: '700', color: '#334155' },
+const CHART = 120; // px, the tallest bar
+
+const s = StyleSheet.create({
+    list: { paddingVertical: S.xs },
+    section: { ...t.title, marginTop: S.md, marginBottom: S.sm },
+    advice: { borderTopWidth: 1, borderTopColor: C.line, marginTop: S.md, paddingTop: S.md },
+    legend: { flexDirection: 'row', flexWrap: 'wrap', columnGap: S.lg, rowGap: S.xs, marginBottom: S.md },
+    legendItem: { flexDirection: 'row', alignItems: 'center', gap: S.sm },
+    swatch: { width: 14, height: 14 },
+    chart: { flexDirection: 'row' },
+    day: { flex: 1, alignItems: 'center', gap: S.xs },
+    total: { minHeight: 18 }, // keeps the bars level on days without food
+    track: { width: 24, height: CHART, borderRadius: R.tag, backgroundColor: C.ground, justifyContent: 'flex-end', overflow: 'hidden' },
+    rescued: { backgroundColor: C.leaf },
+    unsold: { backgroundColor: C.kunyitTint, borderWidth: 2, borderColor: C.kunyit },
+    dish: { flexDirection: 'row', alignItems: 'center', gap: S.md, paddingVertical: S.md },
+    line: { borderTopWidth: 1, borderTopColor: C.line },
 });

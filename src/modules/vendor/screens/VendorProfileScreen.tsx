@@ -1,13 +1,18 @@
 import React, { useState, useEffect } from 'react';
 import { rm } from '../../../lib/money';
-import {
-    View, Text, TextInput, Switch, TouchableOpacity,
-    ScrollView, StyleSheet, Alert, ActivityIndicator, Modal, FlatList
-} from 'react-native';
+import { Alert, Pressable, StyleSheet, Text, View } from 'react-native';
+import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
 import { Vendor, MenuPreset } from '../../../types/database';
-import { FOOD_CATEGORIES, ALLERGEN_OPTIONS, categoriesOf, toggleInList } from '../foodOptions';
+import { AllergenPicker, CategoryPicker, Label } from '../components/FoodPickers';
+import VendorPage, { VendorLoading } from '../components/VendorPage';
+import { categoriesOf, toggleInList } from '../foodOptions';
 import { DESASISWA_LIST } from '../../sustainability/constants';
+import {
+    Button, C, Card, CardLabel, Chip, ChipRow, Field, Notice, R, S, SegmentsHeader, Sheet, SwitchRow, Tag, TagRow, t,
+} from '../../../ui';
+
+type StallView = 'profile' | 'presets';
 
 // v1.2: invitations to be a desasiswa's reward partner stall (holds containers, straws, merch)
 interface PartnerInvite {
@@ -37,6 +42,7 @@ const TIME_SLOTS = Array.from({ length: 36 }, (_, i) => {
 
 export default function VendorProfileScreen() {
     const [loading, setLoading] = useState(true);
+    const [view, setView] = useState<StallView>('profile');
     const [saving, setSaving] = useState(false);
     const [vendor, setVendor] = useState<Vendor | null>(null);
 
@@ -198,267 +204,157 @@ export default function VendorProfileScreen() {
         }
     }
 
-    if (loading) return <ActivityIndicator style={{ flex: 1 }} size="large" color="#16a34a" />;
+    if (loading) return <VendorLoading />;
 
     return (
-        <ScrollView style={styles.container} contentContainerStyle={{ paddingBottom: 40 }}>
-            <Text style={styles.header}>Stall Profile & Setup</Text>
-
-            {/* v1.2: reward partner stall invitations */}
-            {invites.map((inv) => (
-                <View
-                    key={inv.desasiswa}
-                    style={[styles.inviteCard, inv.status === 'accepted' && styles.inviteAccepted, inv.status === 'declined' && styles.inviteDeclined]}
-                >
-                    {inv.status === 'invited' ? (
-                        <>
-                            <Text style={styles.inviteTitle}>Partner stall invitation · Desasiswa {inv.desasiswa}</Text>
-                            <Text style={styles.inviteBody}>
-                                EcoBite would like your stall to hold reward items (containers, straws, merch) for students of
-                                Desasiswa {inv.desasiswa}. Students show a voucher QR; you scan it in the Scan tab and hand over the item.
-                            </Text>
-                            <View style={styles.row}>
-                                <TouchableOpacity style={[styles.inviteBtn, { backgroundColor: '#16a34a' }]} onPress={() => respondInvite(inv, true)}>
-                                    <Text style={styles.inviteBtnText}>Accept</Text>
-                                </TouchableOpacity>
-                                <TouchableOpacity style={[styles.inviteBtn, { backgroundColor: '#f1f5f9' }]} onPress={() => respondInvite(inv, false)}>
-                                    <Text style={[styles.inviteBtnText, { color: '#334155' }]}>Decline</Text>
-                                </TouchableOpacity>
+        <View style={{ flex: 1 }}>
+            <SegmentsHeader<StallView>
+                items={[{ key: 'profile', label: 'Stall profile' }, { key: 'presets', label: `Menu presets (${presets.length})` }]}
+                value={view} onChange={setView}
+            />
+            {view === 'profile' ? (
+                // A key for each view, so the second one starts at its top
+                <VendorPage key="profile" title="Stall Profile & Setup" top={invites.map((inv) => <Invite key={inv.desasiswa} invite={inv} onRespond={respondInvite} />)}>
+                    <Card style={s.group}>
+                        <Field
+                            label="Stall / event organizer name" placeholder="e.g., Gerai Nasi Campur Kak Ani"
+                            value={stallName} onChangeText={setStallName}
+                        />
+                        <View>
+                            <Text style={[t.strong, s.label]}>Operating hours</Text>
+                            <View style={s.pair}>
+                                <TimeButton label="Opens at" value={openTime} onPress={() => setActiveTimePicker('open')} />
+                                <TimeButton label="Closes at" value={closeTime} onPress={() => setActiveTimePicker('close')} />
                             </View>
-                        </>
-                    ) : inv.status === 'accepted' ? (
-                        <Text style={styles.inviteTitle}>✅ Reward partner stall for Desasiswa {inv.desasiswa}</Text>
-                    ) : (
-                        <Text style={styles.inviteTitle}>You declined being the partner stall for Desasiswa {inv.desasiswa}</Text>
-                    )}
-                </View>
-            ))}
+                        </View>
+                        <SwitchRow label="Halal certified stall" value={halalCertified} onChange={setHalalCertified} />
+                    </Card>
 
-            <Text style={styles.label}>Stall / Event Organizer Name</Text>
-            <TextInput
-                style={styles.input}
-                placeholder="e.g., Gerai Nasi Campur Kak Ani"
-                value={stallName}
-                onChangeText={setStallName}
-            />
+                    <Card style={s.group}>
+                        <View>
+                            <Label>Campus dining hub</Label>
+                            <ChipRow>
+                                {USM_CAFETERIA_HUBS.map((hub) => <Chip key={hub} label={hub} active={campusHub === hub} onPress={() => setCampusHub(hub)} />)}
+                            </ChipRow>
+                        </View>
+                        <View>
+                            <Label hint="Used to pick reward partner stalls for each desasiswa.">Nearest desasiswa</Label>
+                            <ChipRow>
+                                {DESASISWA_LIST.map((d) => <Chip key={d} label={d} active={desasiswa === d} onPress={() => setDesasiswa(desasiswa === d ? null : d)} />)}
+                            </ChipRow>
+                        </View>
+                    </Card>
+                    <Button label="Save Stall Profile" onPress={handleSaveProfile} loading={saving} />
+                </VendorPage>
+            ) : (
+                <VendorPage key="presets" title="Quick Drop Menu Presets" sub="Save frequent dishes to list surplus in 2 taps at closing time.">
+                    <Card style={s.group}>
+                        <Field label="Dish name" placeholder="e.g., Ayam Masak Merah + Rice" value={presetName} onChangeText={setPresetName} />
+                        <View style={s.pair}>
+                            <View style={s.half}><Field label="Est. weight (kg)" keyboardType="decimal-pad" value={presetWeight} onChangeText={setPresetWeight} /></View>
+                            <View style={s.half}><Field label="Surplus price (RM)" keyboardType="decimal-pad" value={presetPrice} onChangeText={setPresetPrice} /></View>
+                        </View>
+                        <CategoryPicker picked={presetCategories} onToggle={(cat) => setPresetCategories((prev) => toggleInList(prev, cat))} />
+                        <AllergenPicker picked={presetAllergens} onToggle={(a) => setPresetAllergens((prev) => toggleInList(prev, a))} />
+                        <Button icon="add" label="Add Menu Preset" onPress={handleAddPreset} />
+                    </Card>
 
-            <Text style={styles.label}>Campus Dining Hub</Text>
-            <View style={styles.chipRow}>
-                {USM_CAFETERIA_HUBS.map((hub) => (
-                    <TouchableOpacity
-                        key={hub}
-                        style={[styles.chip, campusHub === hub && styles.chipActive]}
-                        onPress={() => setCampusHub(hub)}
-                    >
-                        <Text style={[styles.chipText, campusHub === hub && styles.chipTextActive]}>{hub}</Text>
-                    </TouchableOpacity>
-                ))}
-            </View>
+                    {presets.length > 0 ? (
+                        <Card style={{ paddingVertical: S.xs }}>
+                            {presets.map((item, i) => (
+                                <View key={item.id} style={[s.preset, i > 0 && s.line]}>
+                                    <View style={s.presetHead}>
+                                        <Text style={[t.button, { flex: 1 }]}>{item.item_name}</Text>
+                                        <Text style={t.button}>{rm(item.default_price)}</Text>
+                                    </View>
+                                    <Text style={[t.small, { color: C.inkSoft }]}>{item.default_weight_kg} kg, {categoriesOf(item).join(', ') || 'no category'}</Text>
+                                    {(item.allergens ?? []).length > 0 ? (
+                                        <TagRow><Tag tone="danger" icon="alert-circle" label={`Contains ${(item.allergens ?? []).join(', ')}`} /></TagRow>
+                                    ) : null}
+                                </View>
+                            ))}
+                        </Card>
+                    ) : null}
+                </VendorPage>
+            )}
 
-            {/* Operating Hours Dropdown Selectors */}
-            <Text style={styles.label}>Operating Hours</Text>
-            <View style={styles.row}>
-                <View style={{ flex: 1, marginRight: 8 }}>
-                    <Text style={styles.subLabel}>Opens At</Text>
-                    <TouchableOpacity style={styles.dropdownBtn} onPress={() => setActiveTimePicker('open')}>
-                        <Text style={styles.dropdownText}>{openTime}</Text>
-                        <Text style={styles.dropdownArrow}>▼</Text>
-                    </TouchableOpacity>
-                </View>
-
-                <View style={{ flex: 1 }}>
-                    <Text style={styles.subLabel}>Closes At</Text>
-                    <TouchableOpacity style={styles.dropdownBtn} onPress={() => setActiveTimePicker('close')}>
-                        <Text style={styles.dropdownText}>{closeTime}</Text>
-                        <Text style={styles.dropdownArrow}>▼</Text>
-                    </TouchableOpacity>
-                </View>
-            </View>
-
-            <Text style={styles.label}>Nearest Desasiswa</Text>
-            <Text style={styles.subLabel}>Used to pick reward partner stalls for each desasiswa.</Text>
-            <View style={styles.chipRow}>
-                {DESASISWA_LIST.map((d) => (
-                    <TouchableOpacity
-                        key={d}
-                        style={[styles.chip, desasiswa === d && styles.chipActive]}
-                        onPress={() => setDesasiswa(desasiswa === d ? null : d)}
-                    >
-                        <Text style={[styles.chipText, desasiswa === d && styles.chipTextActive]}>{d}</Text>
-                    </TouchableOpacity>
-                ))}
-            </View>
-
-            <View style={styles.switchRow}>
-                <Text style={styles.label}>Halal Certified Stall</Text>
-                <Switch value={halalCertified} onValueChange={setHalalCertified} trackColor={{ true: '#16a34a' }} />
-            </View>
-
-            <TouchableOpacity style={styles.primaryBtn} onPress={handleSaveProfile} disabled={saving}>
-                <Text style={styles.primaryBtnText}>{saving ? 'Saving...' : 'Save Stall Profile'}</Text>
-            </TouchableOpacity>
-
-            {/* Menu Presets Section */}
-            <Text style={[styles.header, { marginTop: 28 }]}>Quick Drop Menu Presets</Text>
-            <Text style={styles.subtext}>Save frequent dishes to list surplus in 2 taps at closing time.</Text>
-
-            <TextInput
-                style={styles.input}
-                placeholder="Dish Name (e.g., Ayam Masak Merah + Rice)"
-                value={presetName}
-                onChangeText={setPresetName}
-            />
-
-            <View style={styles.row}>
-                <View style={{ flex: 1, marginRight: 8 }}>
-                    <Text style={styles.label}>Est. Weight (kg)</Text>
-                    <TextInput style={styles.input} keyboardType="decimal-pad" value={presetWeight} onChangeText={setPresetWeight} />
-                </View>
-                <View style={{ flex: 1 }}>
-                    <Text style={styles.label}>Surplus Price (RM)</Text>
-                    <TextInput style={styles.input} keyboardType="decimal-pad" value={presetPrice} onChangeText={setPresetPrice} />
-                </View>
-            </View>
-
-            <Text style={styles.label}>Food Categories (pick all that apply)</Text>
-            <Text style={styles.subLabel}>First pick sets the CO₂e factor (marked ★).</Text>
-            <View style={styles.chipRow}>
-                {FOOD_CATEGORIES.map((cat) => {
-                    const active = presetCategories.includes(cat);
-                    const main = presetCategories[0] === cat;
-                    return (
-                        <TouchableOpacity
-                            key={cat}
-                            style={[styles.chip, active && styles.chipActive]}
-                            onPress={() => setPresetCategories((prev) => toggleInList(prev, cat))}
-                        >
-                            <Text style={[styles.chipText, active && styles.chipTextActive]}>
-                                {main ? '★ ' : active ? '✓ ' : ''}{cat.toUpperCase()}
-                            </Text>
-                        </TouchableOpacity>
-                    );
-                })}
-            </View>
-
-            <Text style={styles.label}>Contains Allergens (Optional)</Text>
-            <View style={styles.chipRow}>
-                {ALLERGEN_OPTIONS.map((allergen) => {
-                    const active = presetAllergens.includes(allergen);
-                    return (
-                        <TouchableOpacity
-                            key={allergen}
-                            style={[styles.chip, active && styles.allergenActive]}
-                            onPress={() => setPresetAllergens((prev) => toggleInList(prev, allergen))}
-                        >
-                            <Text style={[styles.chipText, active && styles.chipTextActive]}>{allergen}</Text>
-                        </TouchableOpacity>
-                    );
-                })}
-            </View>
-
-            <TouchableOpacity style={styles.secondaryBtn} onPress={handleAddPreset}>
-                <Text style={styles.secondaryBtnText}>+ Add Menu Preset</Text>
-            </TouchableOpacity>
-
-            {presets.map((item) => (
-                <View key={item.id} style={styles.presetCard}>
-                    <Text style={styles.presetTitle}>{item.item_name}</Text>
-                    <Text style={styles.presetMeta}>
-                        {item.default_weight_kg} kg • {rm(item.default_price)} •{' '}
-                        {categoriesOf(item).join(', ') || 'no category'}
-                    </Text>
-                    {(item.allergens ?? []).length > 0 && (
-                        <Text style={styles.presetAllergens}>⚠ Contains {(item.allergens ?? []).join(', ')}</Text>
-                    )}
-                </View>
-            ))}
-
-            {/* Time Selection Dropdown Modal */}
-            <Modal
-                visible={activeTimePicker !== null}
-                transparent
-                animationType="fade"
-                onRequestClose={() => setActiveTimePicker(null)}
+            {/* Time picker */}
+            <Sheet
+                visible={activeTimePicker !== null} onClose={() => setActiveTimePicker(null)}
+                top={
+                    <View style={s.sheetHead}>
+                        <Text style={[t.title, { flex: 1 }]} accessibilityRole="header">Select {activeTimePicker === 'open' ? 'Opening' : 'Closing'} Time</Text>
+                        <Button kind="quiet" label="Close" onPress={() => setActiveTimePicker(null)} />
+                    </View>
+                }
             >
-                <TouchableOpacity
-                    style={styles.modalOverlay}
-                    activeOpacity={1}
-                    onPress={() => setActiveTimePicker(null)}
-                >
-                    <View style={styles.modalContent}>
-                        <Text style={styles.modalTitle}>
-                            Select {activeTimePicker === 'open' ? 'Opening' : 'Closing'} Time
-                        </Text>
-                        <FlatList
-                            data={TIME_SLOTS}
-                            keyExtractor={(item) => item}
-                            style={{ maxHeight: 320 }}
-                            renderItem={({ item }) => {
-                                const isSelected = activeTimePicker === 'open' ? item === openTime : item === closeTime;
-                                return (
-                                    <TouchableOpacity
-                                        style={[styles.timeOption, isSelected && styles.timeOptionSelected]}
-                                        onPress={() => {
-                                            if (activeTimePicker === 'open') setOpenTime(item);
-                                            else setCloseTime(item);
-                                            setActiveTimePicker(null);
-                                        }}
-                                    >
-                                        <Text style={[styles.timeOptionText, isSelected && styles.timeOptionTextSelected]}>
-                                            {item}
-                                        </Text>
-                                    </TouchableOpacity>
-                                );
+                <ChipRow>
+                    {TIME_SLOTS.map((item) => (
+                        <Chip
+                            key={item} label={item} active={item === (activeTimePicker === 'open' ? openTime : closeTime)}
+                            onPress={() => {
+                                if (activeTimePicker === 'open') setOpenTime(item);
+                                else setCloseTime(item);
+                                setActiveTimePicker(null);
                             }}
                         />
-                    </View>
-                </TouchableOpacity>
-            </Modal>
-        </ScrollView>
+                    ))}
+                </ChipRow>
+            </Sheet>
+        </View>
     );
 }
 
-const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: '#f8fafc', padding: 20 },
-    header: { fontSize: 20, fontWeight: '700', color: '#0f172a', marginBottom: 12 },
-    subtext: { fontSize: 13, color: '#64748b', marginBottom: 12 },
-    label: { fontSize: 14, fontWeight: '600', color: '#334155', marginBottom: 6, marginTop: 10 },
-    subLabel: { fontSize: 12, color: '#64748b', marginBottom: 4 },
-    input: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, padding: 12, fontSize: 15 },
-    dropdownBtn: {
-        flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center',
-        backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, padding: 12
+/** v1.2: reward partner stall invitations */
+function Invite({ invite, onRespond }: { invite: PartnerInvite; onRespond: (invite: PartnerInvite, accept: boolean) => void }) {
+    if (invite.status === 'accepted') {
+        return <Notice icon="checkmark-circle" title={`Reward partner stall for Desasiswa ${invite.desasiswa}`} />;
+    }
+    if (invite.status === 'declined') {
+        return <Notice icon="close-circle-outline" title={`You declined being the partner stall for Desasiswa ${invite.desasiswa}`} />;
+    }
+    return (
+        <Card tone="outlined">
+            <CardLabel icon="mail-unread-outline" label="Partner stall invitation" />
+            <Text style={t.title}>Desasiswa {invite.desasiswa}</Text>
+            <Text style={[t.body, { marginBottom: S.md }]}>
+                EcoBite would like your stall to hold reward items (containers, straws, merch) for students of
+                Desasiswa {invite.desasiswa}. Students show a voucher QR; you scan it in the Scan tab and hand over the item.
+            </Text>
+            <View style={s.pair}>
+                <Button style={s.half} kind="outline" label="Decline" onPress={() => onRespond(invite, false)} />
+                <Button style={s.half} icon="checkmark" label="Accept" onPress={() => onRespond(invite, true)} />
+            </View>
+        </Card>
+    );
+}
+
+function TimeButton({ label, value, onPress }: { label: string; value: string; onPress: () => void }) {
+    return (
+        <Pressable
+            style={({ pressed }) => [s.time, pressed && { opacity: 0.6 }]} onPress={onPress}
+            accessibilityRole="button" accessibilityLabel={`${label} ${value}. Change`}
+        >
+            <View style={{ flex: 1 }}>
+                <Text style={[t.small, { color: C.inkSoft }]}>{label}</Text>
+                <Text style={t.strong}>{value}</Text>
+            </View>
+            <Ionicons name="chevron-down" size={20} color={C.inkSoft} />
+        </Pressable>
+    );
+}
+
+const s = StyleSheet.create({
+    group: { gap: S.lg },
+    label: { marginBottom: S.xs },
+    pair: { flexDirection: 'row', alignItems: 'flex-end', gap: S.md },
+    half: { flex: 1, minWidth: 0 },
+    time: {
+        flex: 1, flexDirection: 'row', alignItems: 'center', gap: S.xs, minHeight: 56, paddingHorizontal: S.md, paddingVertical: S.xs,
+        backgroundColor: C.card, borderWidth: 1.5, borderColor: C.field, borderRadius: R.control,
     },
-    dropdownText: { fontSize: 15, color: '#0f172a', fontWeight: '500' },
-    dropdownArrow: { fontSize: 12, color: '#64748b' },
-    chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
-    chip: { paddingVertical: 6, paddingHorizontal: 12, borderRadius: 16, backgroundColor: '#e2e8f0' },
-    chipActive: { backgroundColor: '#16a34a' },
-    chipText: { fontSize: 12, color: '#334155' },
-    chipTextActive: { color: '#fff', fontWeight: '600' },
-    allergenActive: { backgroundColor: '#ea580c' },
-    inviteCard: { backgroundColor: '#fffbeb', borderWidth: 1, borderColor: '#fde68a', borderRadius: 12, padding: 12, marginBottom: 12, gap: 8 },
-    inviteAccepted: { backgroundColor: '#f0fdf4', borderColor: '#bbf7d0' },
-    inviteDeclined: { backgroundColor: '#f8fafc', borderColor: '#e2e8f0' },
-    inviteTitle: { fontSize: 14, fontWeight: '800', color: '#0f172a' },
-    inviteBody: { fontSize: 12, color: '#334155', lineHeight: 17 },
-    inviteBtn: { flex: 1, paddingVertical: 10, borderRadius: 8, alignItems: 'center', marginRight: 8 },
-    inviteBtnText: { color: '#fff', fontWeight: '800' },
-    presetAllergens: { fontSize: 12, color: '#c2410c', marginTop: 2, fontWeight: '600' },
-    switchRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginVertical: 14 },
-    primaryBtn: { backgroundColor: '#16a34a', padding: 14, borderRadius: 10, alignItems: 'center', marginTop: 8 },
-    primaryBtnText: { color: '#fff', fontWeight: '700', fontSize: 16 },
-    secondaryBtn: { backgroundColor: '#0f172a', padding: 12, borderRadius: 10, alignItems: 'center', marginTop: 10, marginBottom: 14 },
-    secondaryBtnText: { color: '#fff', fontWeight: '600', fontSize: 14 },
-    row: { flexDirection: 'row' },
-    presetCard: { backgroundColor: '#fff', padding: 12, borderRadius: 8, borderWidth: 1, borderColor: '#e2e8f0', marginBottom: 8 },
-    presetTitle: { fontSize: 15, fontWeight: '600', color: '#0f172a' },
-    presetMeta: { fontSize: 13, color: '#64748b', marginTop: 2 },
-    modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.5)', justifyContent: 'center', padding: 24 },
-    modalContent: { backgroundColor: '#fff', borderRadius: 12, padding: 16 },
-    modalTitle: { fontSize: 16, fontWeight: '700', color: '#0f172a', marginBottom: 12, textAlign: 'center' },
-    timeOption: { paddingVertical: 12, paddingHorizontal: 16, borderRadius: 8 },
-    timeOptionSelected: { backgroundColor: '#dcfce7' },
-    timeOptionText: { fontSize: 15, color: '#334155', textAlign: 'center' },
-    timeOptionTextSelected: { color: '#16a34a', fontWeight: '700' },
+    preset: { gap: S.xs, paddingVertical: S.md },
+    presetHead: { flexDirection: 'row', gap: S.md },
+    line: { borderTopWidth: 1, borderTopColor: C.line },
+    sheetHead: { flexDirection: 'row', alignItems: 'center', gap: S.md, marginBottom: S.sm },
 });
