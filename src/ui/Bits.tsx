@@ -85,6 +85,15 @@ export function StatRow({ label, value, last }: { label: string; value: string; 
     );
 }
 
+/** A plain progress or comparison bar. Its number is always written next to it. Never the bitten TimeStrip. */
+export function PlainBar({ share }: { share: number }) {
+    return (
+        <View style={s.bar} importantForAccessibility="no" aria-hidden>
+            <View style={[s.barFill, { width: `${Math.min(1, Math.max(0, share)) * 100}%` }]} />
+        </View>
+    );
+}
+
 export function EmptyState({ title, text }: { title: string; text?: string }) {
     return (
         <View style={s.empty}>
@@ -117,6 +126,8 @@ const s = StyleSheet.create({
     iconLine: { flexDirection: 'row', gap: S.sm, marginTop: S.xs },
     notice: { flexDirection: 'row', gap: S.md, borderRadius: R.control, padding: S.md, marginBottom: S.md, minHeight: 48 },
     stat: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 44 },
+    bar: { height: 8, borderRadius: 4, backgroundColor: C.leafTint, overflow: 'hidden' },
+    barFill: { height: 8, borderRadius: 4, backgroundColor: C.leaf },
     empty: { paddingVertical: S.xl, gap: S.xs },
     skeleton: { backgroundColor: C.card, borderRadius: R.card, padding: S.lg, marginBottom: S.md, gap: S.md },
     bone: { backgroundColor: C.ground, borderRadius: R.tag },

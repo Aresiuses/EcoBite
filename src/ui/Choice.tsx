@@ -3,7 +3,7 @@ import React from 'react';
 import { Platform, Pressable, StyleSheet, Switch, Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import type { IconName } from './Button';
-import { C, R, S, t } from './theme';
+import { C, R, S, page, t } from './theme';
 
 // The browser version of Switch has its own colour for the "on" knob (teal by default)
 const WEB_THUMB = Platform.OS === 'web' ? { activeThumbColor: C.card } : null;
@@ -57,7 +57,7 @@ export function Checkbox({ on, onPress, label, children }: TickProps) {
     );
 }
 
-export function Radio({ on, onPress, label }: TickProps) {
+export function Radio({ on, onPress, label, icon }: TickProps & { icon?: IconName }) {
     return (
         <Pressable
             style={[s.radio, on && { borderColor: C.ink }]}
@@ -65,6 +65,7 @@ export function Radio({ on, onPress, label }: TickProps) {
         >
             <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? C.ink : C.field} />
             <Text style={[on ? t.strong : t.body, { flex: 1 }]}>{label}</Text>
+            {icon ? <Ionicons name={icon} size={20} color={on ? C.ink : C.inkSoft} /> : null}
         </Pressable>
     );
 }
@@ -103,6 +104,11 @@ export function Segments<K extends string>({ items, value, onChange }: SegmentsP
     );
 }
 
+/** Segments that stay in place above a scrolling screen. The line shows where the cards slide under. */
+export function SegmentsHeader<K extends string>(props: SegmentsProps<K>) {
+    return <View style={s.segmentsHeader}><View style={[page, { paddingHorizontal: S.lg }]}><Segments {...props} /></View></View>;
+}
+
 export function Stepper({ label, value, onLess, onMore, lessDisabled, moreDisabled }: {
     label: string; value: number | string; onLess: () => void; onMore: () => void; lessDisabled?: boolean; moreDisabled?: boolean;
 }) {
@@ -122,7 +128,7 @@ export function Stepper({ label, value, onLess, onMore, lessDisabled, moreDisabl
 
 const s = StyleSheet.create({
     chip: {
-        minHeight: 44, paddingHorizontal: S.md + 2, borderRadius: R.pill, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.card,
+        minHeight: 44, minWidth: 48, paddingHorizontal: S.md + 2, borderRadius: R.pill, borderWidth: 1.5, borderColor: C.line, backgroundColor: C.card,
         flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 6,
     },
     chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: S.sm },
@@ -132,6 +138,7 @@ const s = StyleSheet.create({
         backgroundColor: C.card, borderRadius: R.control, borderWidth: 1.5, borderColor: C.line,
     },
     switchRow: { flexDirection: 'row', alignItems: 'center', gap: S.md, minHeight: 44 },
+    segmentsHeader: { backgroundColor: C.ground, paddingTop: S.xs, paddingBottom: S.md, borderBottomWidth: 1, borderBottomColor: C.line },
     segments: { flexDirection: 'row', backgroundColor: C.card, borderRadius: R.control, padding: S.xs, gap: S.xs },
     segment: { flex: 1, minHeight: 44, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: S.xs },
     stepper: { flexDirection: 'row', alignItems: 'center', gap: S.sm },

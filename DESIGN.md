@@ -177,15 +177,19 @@ objects are removed as their last screens move over.
 | `Button` | main, outline, quiet, danger; built-in loading and disabled states. One main per card |
 | `Card` | plain, `tray`, `warning`, `danger`; optional bitten corner |
 | `Notice` | icon, title, text, optional tap. Replaces today's banner styles |
+| `BannerHost` | dark banner at the top while the app is open: chat, Tapau and voucher reminders. 6 seconds, with a close button. Replaces the phone pop-up only while the app is open |
+| `SegmentsHeader` | `Segments` fixed above a scrolling screen, with space and a line so cards never touch it |
 | `Field` | label, input, hint. Shows focus. Labels stay visible while typing |
 | `Chip` | single or multi select; red tone for allergens |
 | `Tag` / `Status` | small facts (Halal) / states (Active, Refunded). Always words, never colour alone |
 | `TimeStrip` | the bite, with the time in words |
-| `Sheet` | bottom sheet on phones, centred dialog from 820 px. Scrolls when tall |
+| `Sheet` | bottom sheet on phones, centred dialog from 820 px. Scrolls when tall; `top` stays in place |
+| `FullSheet` | whole screen with a Back button: chat, legal pages, food report |
 | `QrPanel` | dark QR on plain white with a 24 px white margin, 232 px (200 today), code in text below |
 | `TopBar`, `TabBar`, `Segments` | app header, bottom tabs, tabs inside a screen |
 | `Stepper`, `Checkbox`, `Radio`, `SwitchRow` | 44 px targets, with screen reader labels |
 | `StatRow` | label on the left, number on the right. Replaces grids of small stat cards |
+| `PlainBar` | progress and ranks (points, desasiswa). Never the bite; the number is always written next to it |
 | `EmptyState` | says what will appear here and the one thing to do. No illustration |
 | `Loading` | grey shapes of the real layout for lists; a spinner only inside buttons |
 
