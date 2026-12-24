@@ -27,10 +27,10 @@
     "typescript": "~6.0.3"
   },
   "scripts": {
-    "start": "EcoBite/node_modules/.bin/expo start",
-    "android": "EcoBite/node_modules/.bin/expo start --android",
-    "ios": "EcoBite/node_modules/.bin/expo start --ios",
-    "web": "EcoBite/node_modules/.bin/expo start --web"
+    "start": "expo start",
+    "android": "expo start --android",
+    "ios": "expo start --ios",
+    "web": "expo start --web"
   },
   "private": true
 }
