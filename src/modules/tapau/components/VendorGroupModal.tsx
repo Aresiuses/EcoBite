@@ -75,7 +75,7 @@ export default function VendorGroupModal({ code, onClose }: Props) {
                                 {group.meals.map((m, i) => (
                                     <View key={i} style={ts.member}>
                                         <Text style={ts.memberName}>{m.name}{m.is_host ? ' (buddy)' : ''}</Text>
-                                        <Text style={{ color: T.muted }}>{Number(m.amount) > 0 ? rm(m.amount) : 'RM0'}</Text>
+                                        <Text style={{ color: T.muted }}>{rm(m.amount)}</Text>
                                     </View>
                                 ))}
                             </View>

@@ -2,7 +2,7 @@
 import React, { useState } from 'react';
 import { Alert, StyleSheet, Text, View } from 'react-native';
 import { supabase } from '../../../lib/supabase';
-import { canReport, rm, waitDays, when } from '../codes';
+import { canReport, penaltyText, rm, waitDays, when } from '../codes';
 import { Button, C, Card, CardLabel, IconLine, S, Tag, t } from '../../../ui';
 import { HostedMember, JoinedMeal, MyTapau } from '../types';
 import { AppealBox } from '../../food-safety';
@@ -101,7 +101,7 @@ export default function TapauPanel({ tapau, onChanged, onDelivered, onShowGroupQ
                                     : 'One more warning counts as an offence'}
                     </Text>
                     <Text style={[t.body, { marginTop: S.xs }]}>
-                        {st.last_reason ? `${st.last_reason}. ` : ''}
+                        {st.last_reason ? `${penaltyText(st.last_reason)} ` : ''}
                         {st.suspended ? 'Send an appeal below and an EcoBite admin will review it.'
                             : offence && debt ? `The ${waitDays(st.demerits)} days start when ${debt.other_name} confirms the money in EcoBite.`
                                 : st.demerits >= 4 ? 'One more offence suspends your account.'

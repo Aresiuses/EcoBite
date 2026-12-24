@@ -1,10 +1,10 @@
 // The buddy scans each student's handover QR at the meeting point.
 import React, { useEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Alert, KeyboardAvoidingView, Modal, Platform, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { CameraView, useCameraPermissions } from 'expo-camera';
 import { supabase } from '../../../lib/supabase';
 import { parseHandoverCode, rm } from '../codes';
-import { ts } from '../styles';
+import { Button, C, CardLabel, Field, R, S, Sheet, t } from '../../../ui';
 
 interface Props {
     visible: boolean;
@@ -72,63 +72,60 @@ export default function HandoverScanModal({ visible, onClose, onDelivered }: Pro
         onDelivered();
     }
 
+    const typing = typed.trim().length > 0;
     return (
-        <Modal visible={visible} transparent animationType="slide" onRequestClose={onClose}>
-            <KeyboardAvoidingView style={ts.backdrop} behavior={Platform.OS === 'ios' ? 'padding' : 'height'}>
-                <View style={ts.sheet}>
-                    <Text style={ts.kicker}>TAPAU BUDDY</Text>
-                    {done ? (
-                        <>
-                            <Text style={ts.title}>✓ Delivered to {done.name}</Text>
-                            <Text style={ts.body}>+{done.bonus} eco-points for you. Thank you for carrying!</Text>
-                            <TouchableOpacity style={ts.btn} onPress={reset}><Text style={ts.btnText}>Scan next student</Text></TouchableOpacity>
-                        </>
-                    ) : preview ? (
-                        <>
-                            <Text style={ts.title}>{preview.item_name} for {preview.name}</Text>
-                            <Text style={ts.body}>
-                                {preview.amount_due > 0
-                                    ? `Collect ${rm(preview.amount_due)} from ${preview.name} before you hand it over.`
-                                    : 'Nothing to pay back for this meal.'}
-                            </Text>
-                            <TouchableOpacity style={ts.btn} onPress={confirm} disabled={busy}>
-                                {busy ? <ActivityIndicator color="#fff" /> : (
-                                    <Text style={ts.btnText}>
-                                        {preview.amount_due > 0 ? `Got ${rm(preview.amount_due)}, hand over` : 'Hand over'}
-                                    </Text>
-                                )}
-                            </TouchableOpacity>
-                            <TouchableOpacity style={ts.ghost} onPress={reset} disabled={busy}><Text style={ts.ghostText}>Scan a different QR</Text></TouchableOpacity>
-                        </>
-                    ) : (
-                        <>
-                            <Text style={ts.title}>Scan the student's handover QR</Text>
-                            {permission?.granted ? (
-                                <View style={{ height: 260, borderRadius: 14, overflow: 'hidden', marginTop: 12, backgroundColor: '#0f172a' }}>
-                                    <CameraView
-                                        style={{ flex: 1 }}
-                                        facing="back"
-                                        barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
-                                        onBarcodeScanned={busy ? undefined : ({ data }) => lookup(data)}
-                                    />
-                                </View>
-                            ) : (
-                                <TouchableOpacity style={ts.btn} onPress={requestPermission}><Text style={ts.btnText}>Enable camera</Text></TouchableOpacity>
-                            )}
-                            <TextInput
-                                style={ts.input} value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false}
-                                placeholder="Or type the code, e.g. TH-1A2B3C"
+        <Sheet visible={visible} onClose={onClose}>
+            <CardLabel icon={done ? 'checkmark-circle' : 'bag-handle'} label="Tapau Buddy" />
+            {done ? (
+                <>
+                    <Text style={t.title}>Delivered to {done.name}</Text>
+                    <Text style={t.body}>+{done.bonus} eco-points for you. Thank you for carrying!</Text>
+                    <Button style={s.main} label="Scan next student" onPress={reset} />
+                </>
+            ) : preview ? (
+                <>
+                    <Text style={t.title}>{preview.item_name} for {preview.name}</Text>
+                    <Text style={[t.body, { marginTop: S.xs }]}>
+                        {preview.amount_due > 0
+                            ? `Collect ${rm(preview.amount_due)} from ${preview.name} before you hand it over.`
+                            : 'Nothing to pay back for this meal.'}
+                    </Text>
+                    <Button
+                        style={s.main} loading={busy} onPress={confirm}
+                        label={preview.amount_due > 0 ? `Got ${rm(preview.amount_due)}, hand over` : 'Hand over'}
+                    />
+                    <Button kind="outline" label="Scan a different QR" onPress={reset} disabled={busy} />
+                </>
+            ) : (
+                <>
+                    <Text style={[t.title, { marginBottom: S.md }]}>Scan the student's handover QR</Text>
+                    {permission?.granted ? (
+                        <View style={s.camera}>
+                            <CameraView
+                                style={{ flex: 1 }}
+                                facing="back"
+                                barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
+                                onBarcodeScanned={busy ? undefined : ({ data }) => lookup(data)}
                             />
-                            {typed.trim() ? (
-                                <TouchableOpacity style={ts.btn} onPress={() => lookup(typed)} disabled={busy}>
-                                    {busy ? <ActivityIndicator color="#fff" /> : <Text style={ts.btnText}>Check code</Text>}
-                                </TouchableOpacity>
-                            ) : null}
-                        </>
+                        </View>
+                    ) : (
+                        <Button kind={typing ? 'outline' : 'main'} icon="camera-outline" label="Enable camera" onPress={requestPermission} />
                     )}
-                    <TouchableOpacity style={ts.ghost} onPress={onClose} disabled={busy}><Text style={ts.ghostText}>Close</Text></TouchableOpacity>
-                </View>
-            </KeyboardAvoidingView>
-        </Modal>
+                    <View style={{ marginTop: S.lg }}>
+                        <Field
+                            label="Or type the code" placeholder="e.g. TH-1A2B3C" style={{ fontFamily: t.code.fontFamily }}
+                            value={typed} onChangeText={setTyped} autoCapitalize="characters" autoCorrect={false}
+                        />
+                    </View>
+                    {typing ? <Button style={{ marginTop: S.md }} label="Check code" onPress={() => lookup(typed)} loading={busy} /> : null}
+                </>
+            )}
+            <Button style={{ marginTop: S.sm }} kind="quiet" label="Close" onPress={onClose} disabled={busy} />
+        </Sheet>
     );
 }
+
+const s = StyleSheet.create({
+    main: { marginTop: S.lg, marginBottom: S.sm },
+    camera: { height: 280, borderRadius: R.control, overflow: 'hidden', backgroundColor: C.ink },
+});

@@ -48,6 +48,10 @@ export function when(iso: string | null): string {
     return iso ? new Date(iso).toLocaleString([], { day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }) : '';
 }
 
-export function rm(amount: number): string {
-    return `RM${Number(amount).toFixed(2)}`;
+/** The database writes "Did not show up; reason rejected by an admin". Shown as sentences. */
+export function penaltyText(reason: string): string {
+    const parts = reason.split(';').map((p) => p.trim().replace(/\.$/, '')).filter(Boolean);
+    return parts.map((p) => `${p[0].toUpperCase()}${p.slice(1)}.`).join(' ');
 }
+
+export { rm } from '../../lib/money';

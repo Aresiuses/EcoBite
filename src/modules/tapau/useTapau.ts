@@ -1,7 +1,8 @@
 // Live Tapau Buddy state for the signed-in student. Used once, in StudentNavigator,
 // so the "your meal is on its way" alerts work on every tab.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { Alert } from 'react-native';
+import { Alert, AppState } from 'react-native';
+import { showBanner } from '../../lib/banner';
 import { supabase } from '../../lib/supabase';
 import { when } from './codes';
 import { notifyChat, onChatNoticeTapped } from './chatNotice';
@@ -15,9 +16,9 @@ function chatTarget(mine: MyTapau, runId: string): ChatTarget | null {
     const h = mine.hosting;
     if (h?.run_id === runId) return { run_id: runId, title: `Your run: ${h.item_name}`, meeting_point: h.meeting_point, i_am_buddy: true };
     const j = mine.joined.find((x) => x.run_id === runId);
-    if (j) return { run_id: runId, title: `${j.host_name} · ${j.item_name}`, meeting_point: j.meeting_point, i_am_buddy: false };
+    if (j) return { run_id: runId, title: `${j.host_name}: ${j.item_name}`, meeting_point: j.meeting_point, i_am_buddy: false };
     const c = mine.cases.find((x) => x.run_id === runId);
-    if (c) return { run_id: runId, title: `${c.other_name} · ${c.item_name}`, meeting_point: c.meeting_point, i_am_buddy: c.i_am_buddy };
+    if (c) return { run_id: runId, title: `${c.other_name}: ${c.item_name}`, meeting_point: c.meeting_point, i_am_buddy: c.i_am_buddy };
     return null;
 }
 
@@ -122,11 +123,15 @@ export function useTapau(studentId: string | null) {
             })
             .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tapau_messages' }, (payload) => {
                 const m = payload.new as { run_id: string; sender_id: string; body: string };
-                if (m.sender_id === studentId || !chatTarget(mineRef.current, m.run_id)) return;
+                const target = chatTarget(mineRef.current, m.run_id);
+                if (m.sender_id === studentId || !target) return;
                 setNewMessage((n) => n + 1);
                 if (chatRef.current?.run_id === m.run_id) return; // already reading it
                 setUnread((u) => ({ ...u, [m.run_id]: (u[m.run_id] ?? 0) + 1 }));
-                notifyChat(m.run_id, m.body);
+                // App open: our own banner, which also works when phone notifications are switched off
+                const shown = AppState.currentState === 'active'
+                    && showBanner({ id: `tapau-chat-${m.run_id}`, kind: 'chat', title: target.title, text: m.body, runId: m.run_id });
+                if (!shown) notifyChat(m.run_id, m.body);
             })
             .subscribe();
 

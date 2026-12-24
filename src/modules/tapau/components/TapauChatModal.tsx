@@ -1,11 +1,9 @@
 // Group chat for one tapau run: the buddy and everyone who joined.
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-    ActivityIndicator, Alert, FlatList, KeyboardAvoidingView, Modal, ScrollView, StyleSheet, Text, TextInput, TouchableOpacity, View,
-} from 'react-native';
+import { ActivityIndicator, Alert, FlatList, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { supabase } from '../../../lib/supabase';
-import { T } from '../styles';
 import { ChatTarget, TapauMessage } from '../types';
+import { Button, C, Chip, Field, FullSheet, R, S, page, t } from '../../../ui';
 
 interface Props {
     target: ChatTarget | null; // null = closed
@@ -59,78 +57,58 @@ export default function TapauChatModal({ target, newMessage, onClose }: Props) {
     }
 
     return (
-        <Modal visible={!!target} animationType="slide" onRequestClose={onClose}>
-            <KeyboardAvoidingView style={s.screen} behavior="padding">
-                <View style={s.header}>
-                    <TouchableOpacity onPress={onClose} hitSlop={10}><Text style={s.back}>← Back</Text></TouchableOpacity>
-                    <Text style={s.title} numberOfLines={1}>{target?.title}</Text>
-                    <Text style={s.sub} numberOfLines={1}>📍 Meet at {target?.meeting_point}</Text>
+        <FullSheet visible={!!target} onClose={onClose} title={target?.title} sub={`Meet at ${target?.meeting_point ?? ''}`}>
+            {messages === null ? (
+                <ActivityIndicator style={{ flex: 1 }} color={C.action} accessibilityLabel="Loading" />
+            ) : messages.length === 0 ? (
+                <View style={s.empty}>
+                    <Text style={[t.body, { textAlign: 'center' }]}>No messages yet. Say where you are or when you'll arrive.</Text>
                 </View>
+            ) : (
+                <FlatList
+                    inverted
+                    data={messages}
+                    keyExtractor={(m) => String(m.id)}
+                    contentContainerStyle={s.list}
+                    keyboardShouldPersistTaps="handled"
+                    renderItem={({ item: m }) => (
+                        <View style={[s.bubble, m.mine ? s.mine : s.theirs]}>
+                            {!m.mine ? <Text style={t.smallStrong}>{m.name}{m.is_buddy ? ' (buddy)' : ''}</Text> : null}
+                            <Text style={[t.body, m.mine && { color: C.card }]}>{m.body}</Text>
+                            <Text style={[t.small, s.time, m.mine && { color: C.card }]}>{clock(m.at)}</Text>
+                        </View>
+                    )}
+                />
+            )}
 
-                {messages === null ? (
-                    <ActivityIndicator style={{ flex: 1 }} color={T.purple} />
-                ) : messages.length === 0 ? (
-                    <View style={s.empty}>
-                        <Text style={s.emptyText}>No messages yet. Say where you are or when you'll arrive.</Text>
+            <View style={s.composer}>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.quick}>
+                    {(target?.i_am_buddy ? BUDDY_QUICK : STUDENT_QUICK).map((q) => (
+                        <Chip key={q} label={q} active={false} onPress={() => send(q)} />
+                    ))}
+                </ScrollView>
+                <View style={s.inputRow}>
+                    <View style={{ flex: 1 }}>
+                        <Field accessibilityLabel="Message" placeholder="Message" value={text} onChangeText={setText} maxLength={300} multiline style={s.input} />
                     </View>
-                ) : (
-                    <FlatList
-                        inverted
-                        data={messages}
-                        keyExtractor={(m) => String(m.id)}
-                        contentContainerStyle={{ padding: 16 }}
-                        keyboardShouldPersistTaps="handled"
-                        renderItem={({ item: m }) => (
-                            <View style={[s.bubble, m.mine ? s.mine : s.theirs]}>
-                                {!m.mine ? <Text style={s.name}>{m.name}{m.is_buddy ? ' · buddy' : ''}</Text> : null}
-                                <Text style={[s.body, m.mine && { color: '#fff' }]}>{m.body}</Text>
-                                <Text style={[s.time, m.mine && { color: '#ddd6fe' }]}>{clock(m.at)}</Text>
-                            </View>
-                        )}
-                    />
-                )}
-
-                <View>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} keyboardShouldPersistTaps="handled" contentContainerStyle={s.quickRow}>
-                        {(target?.i_am_buddy ? BUDDY_QUICK : STUDENT_QUICK).map((q) => (
-                            <TouchableOpacity key={q} style={s.quick} onPress={() => send(q)} disabled={sending}>
-                                <Text style={s.quickText}>{q}</Text>
-                            </TouchableOpacity>
-                        ))}
-                    </ScrollView>
-                    <View style={s.inputRow}>
-                        <TextInput style={s.input} value={text} onChangeText={setText} placeholder="Message" placeholderTextColor={T.muted} maxLength={300} multiline />
-                        <TouchableOpacity style={[s.send, (!text.trim() || sending) && { opacity: 0.5 }]} onPress={() => send(text)} disabled={!text.trim() || sending}>
-                            <Text style={s.sendText}>Send</Text>
-                        </TouchableOpacity>
-                    </View>
-                    <Text style={s.notice}>Only this run can see the chat. An admin can read it if a handover is disputed.</Text>
+                    <Button label="Send" onPress={() => send(text)} loading={sending} disabled={!text.trim()} />
                 </View>
-            </KeyboardAvoidingView>
-        </Modal>
+                <Text style={[t.small, s.notice]}>Only this run can see the chat. An admin can read it if a handover is disputed.</Text>
+            </View>
+        </FullSheet>
     );
 }
 
 const s = StyleSheet.create({
-    screen: { flex: 1, backgroundColor: '#f8fafc' },
-    header: { paddingTop: 48, paddingHorizontal: 16, paddingBottom: 12, backgroundColor: '#fff', borderBottomWidth: 1, borderBottomColor: T.border },
-    back: { color: T.muted, fontWeight: '700', fontSize: 15, marginBottom: 6 },
-    title: { fontSize: 17, fontWeight: '800', color: T.text },
-    sub: { fontSize: 13, color: T.purple, fontWeight: '600', marginTop: 2 },
-    empty: { flex: 1, justifyContent: 'center', padding: 32 },
-    emptyText: { textAlign: 'center', color: T.muted, fontSize: 14 },
-    bubble: { maxWidth: '80%', borderRadius: 14, paddingVertical: 8, paddingHorizontal: 12, marginBottom: 8 },
-    mine: { alignSelf: 'flex-end', backgroundColor: T.purple },
-    theirs: { alignSelf: 'flex-start', backgroundColor: '#fff', borderWidth: 1, borderColor: T.border },
-    name: { fontSize: 12, fontWeight: '700', color: T.purple, marginBottom: 2 },
-    body: { fontSize: 15, color: T.text },
-    time: { fontSize: 11, color: T.muted, marginTop: 2, alignSelf: 'flex-end' },
-    quickRow: { paddingHorizontal: 12, paddingVertical: 8, gap: 8 },
-    quick: { borderWidth: 1, borderColor: T.purpleBorder, backgroundColor: T.purpleLight, borderRadius: 16, paddingVertical: 8, paddingHorizontal: 12 },
-    quickText: { color: T.purple, fontWeight: '600', fontSize: 13 },
-    inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: 8, paddingHorizontal: 12 },
-    input: { flex: 1, maxHeight: 100, backgroundColor: '#fff', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 12, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, color: T.text },
-    send: { backgroundColor: T.purple, borderRadius: 12, paddingVertical: 12, paddingHorizontal: 16 },
-    sendText: { color: '#fff', fontWeight: '700' },
-    notice: { fontSize: 11, color: T.muted, textAlign: 'center', paddingHorizontal: 16, paddingTop: 8, paddingBottom: 24 },
+    empty: { flex: 1, justifyContent: 'center', padding: S.xxl },
+    list: { ...page, paddingHorizontal: S.lg, paddingVertical: S.md },
+    bubble: { maxWidth: '84%', borderRadius: R.control, paddingVertical: S.sm, paddingHorizontal: S.md, marginBottom: S.sm },
+    mine: { alignSelf: 'flex-end', backgroundColor: C.ink },
+    theirs: { alignSelf: 'flex-start', backgroundColor: C.card },
+    time: { color: C.inkSoft, alignSelf: 'flex-end' },
+    composer: { ...page, borderTopWidth: 1, borderTopColor: C.line, paddingBottom: S.xl },
+    quick: { paddingHorizontal: S.lg, paddingVertical: S.md, gap: S.sm },
+    inputRow: { flexDirection: 'row', alignItems: 'flex-end', gap: S.sm, paddingHorizontal: S.lg },
+    input: { minHeight: 45, maxHeight: 100, paddingTop: S.sm + 3 },
+    notice: { color: C.inkSoft, textAlign: 'center', paddingHorizontal: S.lg, paddingTop: S.sm },
 });
