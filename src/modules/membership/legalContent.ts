@@ -45,7 +45,7 @@ export const LEGAL_DOCS: LegalDoc[] = [
             {
                 heading: '3. Student subscription',
                 body: [
-                    'An active EcoBite subscription is needed to reserve surplus food. The standard price is RM1 per month or RM10 per year, unless a different price is shown in the app.',
+                    'An active EcoBite subscription is needed to reserve surplus food. The standard price is RM 1.00 per month or RM 10.00 per year, unless a different price is shown in the app.',
                     'EcoBite may offer festival discounts (for example during Chinese New Year, Hari Raya Aidilfitri, Deepavali or Christmas). The price shown at checkout is the price you pay.',
                     'A subscription gives you the chance to reserve surplus food. It does not guarantee that food will be available, because surplus depends on what vendors have left each day.',
                     'A new subscription bought while one is still active starts when the current one ends. Subscriptions do not renew automatically.',

@@ -14,6 +14,7 @@ import { loadExpiringVouchers, onVoucherReminderTapped, syncVoucherReminders } f
 import TapauChatModal from '../tapau/components/TapauChatModal';
 import { onTapauReminderTapped } from '../tapau/reminders';
 import { useTapau } from '../tapau/useTapau';
+import { reserveBlock } from '../tapau/reserveBlock';
 
 export type StudentTab = 'feed' | 'passes' | 'impact' | 'plan' | 'profile';
 
@@ -74,6 +75,9 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
     // Tapping a reminder notification opens the vouchers
     useEffect(() => onVoucherReminderTapped(() => openVouchers()), [openVouchers]);
 
+    // Why this student can't reserve right now, if they can't (shown on Plan)
+    const tapauDebt = tapau.cases.find((c) => !c.i_am_buddy && c.owes) ?? null;
+
     const openPlan = useCallback(() => {
         setPlanView('plan');
         onTabChange?.('plan');
@@ -112,7 +116,7 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
                     tapauRuns={tapauRuns}
                     onTapauChanged={reloadTapau}
                     tapauWaiting={tapau.cases.find((c) => !c.i_am_buddy && c.status === 'waiting') ?? null}
-                    tapauDebt={tapau.cases.find((c) => !c.i_am_buddy && c.owes) ?? null}
+                    tapauDebt={tapauDebt}
                     tapauStanding={tapau.standing}
                     onOpenPasses={onTabChange ? () => onTabChange('passes') : undefined}
                     onOfferTapau={onTabChange && !tapau.hosting ? offerTapau : undefined}
@@ -140,6 +144,7 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
                 <MembershipNavigator
                     initialView={planView}
                     refreshKey={membershipKey}
+                    block={reserveBlock(tapau.standing, tapauDebt)}
                     onMembershipChanged={() => setMembershipKey((k) => k + 1)}
                 />
             )}

@@ -23,9 +23,7 @@ export const DEMO_METHODS: { key: DemoMethod; label: string; icon: string }[] = 
     { key: 'demo_ewallet', label: 'E-wallet (TNG / GrabPay)', icon: 'wallet-outline' },
 ];
 
-export function rm(n: number | string | null | undefined): string {
-    return `RM${Number(n ?? 0).toFixed(2)}`;
-}
+export { rm } from '../../lib/money';
 
 export function formatDate(iso: string | null | undefined): string {
     if (!iso) return '—';
