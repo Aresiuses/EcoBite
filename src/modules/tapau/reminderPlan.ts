@@ -18,7 +18,7 @@ export function planReminders(mine: MyTapau, now = Date.now()): PlannedReminder[
             const by = new Date(j.collect_by).getTime();
             list.push({
                 id: `${j.member_id}-pickup`, at: by + MIN,
-                title: `🛍️ ${j.host_name} should have your food by now`,
+                title: `${j.host_name} should have your food by now`,
                 body: `Open EcoBite to see when to meet at ${j.meeting_point}.`,
             });
             list.push({
@@ -31,7 +31,7 @@ export function planReminders(mine: MyTapau, now = Date.now()): PlannedReminder[
             for (const left of [30, 10]) {
                 list.push({
                     id: `${j.member_id}-handover-${left}`, at: by - left * MIN,
-                    title: `⏰ ${left} min left to get your food`,
+                    title: `${left} min left to get your food`,
                     body: `Meet ${j.host_name} at ${j.meeting_point} before ${time(by)} and show your handover QR.`,
                 });
             }
@@ -44,14 +44,14 @@ export function planReminders(mine: MyTapau, now = Date.now()): PlannedReminder[
         const by = new Date(h.collect_by).getTime();
         list.push({
             id: `${h.run_id}-collect`, at: by - 5 * MIN,
-            title: '⏰ 5 min left to collect the food',
+            title: '5 min left to collect the food',
             body: `Show the group QR at ${h.stall_name} before ${time(by)}. ${h.members.length === 1 ? 'Someone is' : `${h.members.length} students are`} counting on you.`,
         });
     } else if (h?.status === 'collected' && h.handover_by && h.members.some((m) => m.status === 'collected' && !m.case_status)) {
         const by = new Date(h.handover_by).getTime();
         list.push({
             id: `${h.run_id}-deliver`, at: by - 15 * MIN,
-            title: '⏰ 15 min left to hand over the food',
+            title: '15 min left to hand over the food',
             body: `Go to ${h.meeting_point} and scan each student's QR before ${time(by)}.`,
         });
     }
@@ -64,7 +64,7 @@ export function planReminders(mine: MyTapau, now = Date.now()): PlannedReminder[
         for (const hours of [12, 3]) {
             list.push({
                 id: `${c.member_id}-${c.status}-${hours}h`, at: by - hours * 60 * MIN,
-                title: `⚠️ ${hours} hours left to answer`,
+                title: `${hours} hours left to answer`,
                 body: c.i_am_buddy
                     ? `Accept or dispute ${c.other_name}'s reason in the Pass tab.`
                     : `Tell ${c.other_name} why you missed the handover, or you can't reserve food for at least 3 days.`,

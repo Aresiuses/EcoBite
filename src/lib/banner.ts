@@ -72,6 +72,6 @@ export function bannerFrom(id: string, title: string | null, body: string | null
     const d = data as { kind?: string; runId?: string } | null | undefined;
     const kind = d?.kind === 'tapau-chat' ? 'chat' : d?.kind === 'tapau-reminder' ? 'tapau' : d?.kind === 'voucher-reminder' ? 'voucher' : null;
     if (!kind) return null;
-    // The banner has its own icon, so leave out the emoji at the start of the phone title
+    // Reminders planned by an older version still start with an emoji. The banner has its own icon, so leave it out
     return { id, kind, title: (title ?? 'EcoBite').replace(/^[^\p{L}\p{N}]+/u, ''), text: body ?? '', runId: kind === 'chat' ? d?.runId : undefined };
 }

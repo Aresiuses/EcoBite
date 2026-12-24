@@ -33,6 +33,7 @@ export default function TapauCases({ cases, onChanged, onExplain, renderChat }: 
                     : 'An EcoBite admin will decide.',
             [{ text: 'Back', style: 'cancel' }, {
                 text: accept ? 'Accept' : 'Dispute',
+                style: accept ? 'default' : 'destructive',
                 onPress: () => call('respond_tapau_reason', { p_member_id: c.member_id, p_accept: accept }),
             }]
         );

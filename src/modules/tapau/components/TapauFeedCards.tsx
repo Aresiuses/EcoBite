@@ -61,7 +61,7 @@ export default function TapauFeedCards({ runs, studentId, canReserve, onOpenPlan
             return;
         }
         onJoined();
-        Alert.alert("You're in! 🛍️", `${run.host_name} will bring your meal. We'll tell you when it has been collected. Your handover QR is in the Pass tab.`);
+        Alert.alert("You're in!", `${run.host_name} will bring your meal. We'll tell you when it has been collected. Your handover QR is in the Pass tab.`);
     }
 
     const open = runs.filter((r) => new Date(r.collect_by).getTime() > Date.now());

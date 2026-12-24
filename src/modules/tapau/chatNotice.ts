@@ -15,7 +15,7 @@ export async function notifyChat(runId: string, body: string): Promise<void> {
         if (!(await Notifications.getPermissionsAsync()).granted) return;
         await Notifications.scheduleNotificationAsync({
             identifier: `tapau-chat-${runId}`, // one notification per run, replaced by the newest message
-            content: { title: '🛍️ Tapau Buddy', body, data: { kind: KIND, runId } },
+            content: { title: 'Tapau Buddy', body, data: { kind: KIND, runId } },
             trigger: channelId ? { channelId } : null,
         });
     } catch (e) {

@@ -87,9 +87,9 @@ export function useTapau(studentId: string | null) {
             } else if (row.case_status) {
                 // given / disputed: the Pass tab shows it, no pop-up needed
             } else if (row.status === 'collected') {
-                Alert.alert('Your meal is on its way 🛍️', `${host} has collected it. Meet at ${meal?.meeting_point ?? 'the meeting point'} and show your handover QR (Pass tab).`);
+                Alert.alert('Your meal is on its way', `${host} has collected it. Meet at ${meal?.meeting_point ?? 'the meeting point'} and show your handover QR (Pass tab).`);
             } else if (row.status === 'delivered') {
-                Alert.alert('Delivered ✓', 'Enjoy your meal! 🌱');
+                Alert.alert('Delivered', 'Enjoy your meal!');
             } else if (row.status === 'missed') {
                 Alert.alert('Handover missed', 'The handover QR was never scanned in time. See the Pass tab for what happens next.');
             } else if (row.status === 'left') {
@@ -106,7 +106,7 @@ export function useTapau(studentId: string | null) {
             .on('postgres_changes', { event: '*', schema: 'public', table: 'tapau_runs' }, () => reload())
             .on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'tapau_members', filter: `host_id=eq.${studentId}` }, () => {
                 reload();
-                Alert.alert('Someone joined your run 🛍️', 'You have one more meal to carry. See the Pass tab.');
+                Alert.alert('Someone joined your run', 'You have one more meal to carry. See the Pass tab.');
             })
             .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'tapau_members', filter: `host_id=eq.${studentId}` }, (payload) => {
                 const row = payload.new as MemberRow;
