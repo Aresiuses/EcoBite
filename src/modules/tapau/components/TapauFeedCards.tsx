@@ -5,7 +5,7 @@ import { AllergenWarningModal } from '../../food-safety';
 import { formatPrice } from '../../student/utils';
 import { joinRun } from '../joinRun';
 import { SCAN_RULE, rm, when } from '../codes';
-import { Button, Card, CardLabel, IconLine, Notice, S, t, timeWords } from '../../../ui';
+import { Button, Card, CardLabel, IconLine, Notice, S, StallName, t, timeWords } from '../../../ui';
 import { TapauCase, TapauRun } from '../types';
 
 interface Props {
@@ -17,12 +17,13 @@ interface Props {
     waiting?: TapauCase | null; // a no-show report I haven't answered
     debt?: TapauCase | null; // a meal I still have to pay back
     onOpenPasses?: () => void;
+    ratingOf?: (listingId: string) => number | null | undefined; // the stall's average
     onBlocked?: () => void; // set while I can't reserve: explains why instead of joining
 }
 
 const clock = (iso: string) => new Date(iso).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' });
 
-export default function TapauFeedCards({ runs, studentId, canReserve, onOpenPlan, onJoined, waiting, debt, onOpenPasses, onBlocked }: Props) {
+export default function TapauFeedCards({ runs, studentId, canReserve, onOpenPlan, onJoined, waiting, debt, onOpenPasses, ratingOf, onBlocked }: Props) {
     const [joining, setJoining] = useState<string | null>(null);
     const [warning, setWarning] = useState<{ mode: 'allergen' | 'dietary'; items: string[]; run: TapauRun } | null>(null);
 
@@ -89,7 +90,7 @@ export default function TapauFeedCards({ runs, studentId, canReserve, onOpenPlan
                         <Text style={[t.title, { flex: 1 }]}>{run.item_name}</Text>
                         <Text style={t.price}>{formatPrice(Number(run.price))}</Text>
                     </View>
-                    <IconLine icon="storefront-outline">{run.stall_name}{run.campus_hub ? `, ${run.campus_hub}` : ''}</IconLine>
+                    <IconLine icon="storefront-outline"><StallName name={run.stall_name} rating={ratingOf?.(run.listing_id)} />{run.campus_hub ? `, ${run.campus_hub}` : ''}</IconLine>
                     <IconLine icon="people-outline">Meet at {run.meeting_point}, in your desasiswa</IconLine>
                     <IconLine icon="time-outline">
                         {timeWords(new Date(run.collect_by).getTime() - Date.now())}, join before {clock(run.collect_by)}

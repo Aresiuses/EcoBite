@@ -2,17 +2,18 @@ import React from 'react';
 import { View, Text, StyleSheet } from 'react-native';
 import { FeedListing } from '../types';
 import { formatPrice, openDirections } from '../utils';
-import { Button, Card, Notice, S, Tag, TagRow, TimeStrip, t } from '../../../ui';
+import { Button, Card, Notice, S, StallName, Tag, TagRow, TimeStrip, t } from '../../../ui';
 
 interface Props {
     listing: FeedListing;
+    rating?: number | null;   // the stall's average; null = nobody has rated it yet
     conflicts: string[];      // allergens that clash with the student's allergies
     reserving: boolean;
     unavailable?: boolean;    // reserving is blocked right now; pressing the button explains why
     onReserve: () => void;
 }
 
-export default function ListingCard({ listing, conflicts, reserving, unavailable, onReserve }: Props) {
+export default function ListingCard({ listing, rating, conflicts, reserving, unavailable, onReserve }: Props) {
     const isFree = listing.discounted_price <= 0;
     const left = listing.remaining_portions;
     const tags = [
@@ -29,7 +30,7 @@ export default function ListingCard({ listing, conflicts, reserving, unavailable
 
             <View style={styles.stall}>
                 <View style={{ flex: 1 }}>
-                    <Text style={t.strong}>{listing.vendors?.stall_name ?? 'Campus vendor'}</Text>
+                    <StallName name={listing.vendors?.stall_name ?? 'Campus vendor'} rating={rating} />
                     <Text style={t.body}>{listing.vendors?.campus_hub ?? '—'}</Text>
                 </View>
                 <Button kind="quiet" icon="location-outline" label="Directions" onPress={() => openDirections(listing.vendors?.campus_hub)} />

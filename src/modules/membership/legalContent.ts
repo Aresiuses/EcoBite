@@ -220,7 +220,7 @@ export const LEGAL_DOCS: LegalDoc[] = [
             {
                 heading: 'Sharing',
                 body: [
-                    'Vendors see the reservation details needed to hand over food. Admins see what they need to review reports, refunds and payouts. We do not sell personal data. Data is stored with our database provider (Supabase). Tapau Buddy chats are visible to the people in that run, and to an admin if a handover is disputed.',
+                    'Vendors see the reservation details needed to hand over food. They also see your star ratings and comments, but without your name; other students only see a stall\'s average rating. Admins see what they need to review reports, refunds and payouts. We do not sell personal data. Data is stored with our database provider (Supabase). Tapau Buddy chats are visible to the people in that run, and to an admin if a handover is disputed.',
                 ],
             },
             {

@@ -7,12 +7,13 @@ import { Vendor, MenuPreset } from '../../../types/database';
 import { AllergenPicker, CategoryPicker, Label } from '../components/FoodPickers';
 import VendorPage, { VendorLoading } from '../components/VendorPage';
 import { categoriesOf, toggleInList } from '../foodOptions';
+import VendorRatings from '../../ratings/VendorRatings';
 import { DESASISWA_LIST } from '../../sustainability/constants';
 import {
     Button, C, Card, CardLabel, Chip, ChipRow, Field, Notice, R, S, SegmentsHeader, Sheet, SwitchRow, Tag, TagRow, t,
 } from '../../../ui';
 
-type StallView = 'profile' | 'presets';
+type StallView = 'profile' | 'presets' | 'ratings';
 
 // v1.2: invitations to be a desasiswa's reward partner stall (holds containers, straws, merch)
 interface PartnerInvite {
@@ -209,10 +210,10 @@ export default function VendorProfileScreen() {
     return (
         <View style={{ flex: 1 }}>
             <SegmentsHeader<StallView>
-                items={[{ key: 'profile', label: 'Stall profile' }, { key: 'presets', label: `Menu presets (${presets.length})` }]}
+                items={[{ key: 'profile', label: 'Profile' }, { key: 'presets', label: `Presets (${presets.length})` }, { key: 'ratings', label: 'Ratings' }]}
                 value={view} onChange={setView}
             />
-            {view === 'profile' ? (
+            {view === 'ratings' ? <VendorRatings /> : view === 'profile' ? (
                 // A key for each view, so the second one starts at its top
                 <VendorPage key="profile" title="Stall Profile & Setup" top={invites.map((inv) => <Invite key={inv.desasiswa} invite={inv} onRespond={respondInvite} />)}>
                     <Card style={s.group}>

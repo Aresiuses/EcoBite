@@ -10,6 +10,7 @@ import AdminIncidentReviewScreen from '../food-safety/screens/AdminIncidentRevie
 import AdminFinanceScreen from '../membership/admin/AdminFinanceScreen';
 import ManageRewardsScreen from '../sustainability/screens/ManageRewardsScreen';
 import PartnerStallsScreen from '../sustainability/screens/PartnerStallsScreen';
+import AdminRatings from '../ratings/AdminRatings';
 import AdminTapauAppeals from '../tapau/components/AdminTapauAppeals';
 import AdminTapauDemerits from '../tapau/components/AdminTapauDemerits';
 import AdminTapauDisputes from '../tapau/components/AdminTapauDisputes';
@@ -141,18 +142,20 @@ function TapauPage({ onDecided }: { onDecided: () => void }) {
     );
 }
 
-const STALL_VIEWS: { key: 'demerits' | 'partners'; label: string }[] = [
+type StallView = 'demerits' | 'ratings' | 'partners';
+const STALL_VIEWS: { key: StallView; label: string }[] = [
     { key: 'demerits', label: 'Demerits' },
+    { key: 'ratings', label: 'Ratings' },
     { key: 'partners', label: 'Partner stalls' },
 ];
 
 function StallsPage() {
     const wide = useWide();
-    const [view, setView] = useState<'demerits' | 'partners'>('demerits');
+    const [view, setView] = useState<StallView>('demerits');
     return (
         <View style={{ flex: 1 }}>
             <View style={[s.tabs, wide && s.tabsWide]}><Segments items={STALL_VIEWS} value={view} onChange={setView} /></View>
-            {view === 'demerits' ? <AdminIncidentReviewScreen show="stalls" /> : <PartnerStallsScreen />}
+            {view === 'demerits' ? <AdminIncidentReviewScreen show="stalls" /> : view === 'ratings' ? <AdminRatings /> : <PartnerStallsScreen />}
         </View>
     );
 }

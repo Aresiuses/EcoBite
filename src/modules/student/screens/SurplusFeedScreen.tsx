@@ -24,6 +24,7 @@ import {
 import DesasiswaTeaser from '../../sustainability/components/DesasiswaTeaser';
 import { useDesasiswaRace } from '../../sustainability/useDesasiswaRace';
 import { PayForwardStatus } from '../../membership/types';
+import { useStallRatings } from '../../ratings/useStallRatings';
 import TapauFeedCards from '../../tapau/components/TapauFeedCards';
 import { reserveBlock } from '../../tapau/reserveBlock';
 import { TapauCase, TapauRun, TapauStanding } from '../../tapau/types';
@@ -64,6 +65,7 @@ export default function SurplusFeedScreen({
     const [, setTick] = useState(0); // re-render every 30s so countdowns + auto-expiry stay fresh
     const [teaserKey, setTeaserKey] = useState(0); // re-load the Desasiswa race on pull-to-refresh
     const race = useDesasiswaRace(teaserKey);
+    const { ratingOf, refreshRatings } = useStallRatings();
 
     // Search + filters
     const [search, setSearch] = useState('');
@@ -87,6 +89,7 @@ export default function SurplusFeedScreen({
     profileRef.current = profile;
 
     const fetchListings = useCallback(async () => {
+        refreshRatings();
         const { data, error } = await supabase
             .from('listings')
             .select(LISTING_SELECT)
@@ -102,7 +105,7 @@ export default function SurplusFeedScreen({
         }
         setLoading(false);
         setRefreshing(false);
-    }, []);
+    }, [refreshRatings]);
 
     // Initial load + Realtime subscription
     useEffect(() => {
@@ -420,6 +423,7 @@ export default function SurplusFeedScreen({
                                 runs={tapauRuns}
                                 waiting={tapauWaiting}
                                 debt={tapauDebt}
+                                ratingOf={(id) => ratingOf(listings.find((l) => l.id === id)?.vendor_id)}
                                 onOpenPasses={onOpenPasses}
                                 onBlocked={block ? explainBlocked : undefined}
                                 studentId={profile?.id ?? null}
@@ -453,6 +457,7 @@ export default function SurplusFeedScreen({
                     renderItem={({ item }) => (
                         <ListingCard
                             listing={item}
+                            rating={ratingOf(item.vendor_id)}
                             conflicts={allergenConflicts(item, profile)}
                             reserving={reservingId === item.id}
                             unavailable={!!block}

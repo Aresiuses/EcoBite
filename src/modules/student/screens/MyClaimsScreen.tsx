@@ -306,7 +306,7 @@ export default function MyClaimsScreen({
                     {collected ? (
                         <>
                             <Tag icon="leaf-outline" label={item.co2_prevented_kg != null ? `${Number(item.co2_prevented_kg).toFixed(2)} kg CO₂e saved` : 'CO₂e saved'} />
-                            {item.points_awarded != null ? <Tag icon="star-outline" label={`+${item.points_awarded} pts`} /> : null}
+                            {item.points_awarded != null ? <Tag icon="star-outline" label={item.points_awarded > 0 ? `+${item.points_awarded} pts` : 'No points, daily limit reached'} /> : null}
                             {item.byoc_verified ? <Tag icon="cube-outline" label="BYOC" /> : null}
                         </>
                     ) : null}

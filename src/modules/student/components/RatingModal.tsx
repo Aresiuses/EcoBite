@@ -50,6 +50,7 @@ export default function RatingModal({ visible, itemName, submitting, onSubmit, o
                 multiline
                 maxLength={300}
             />
+            <Text style={styles.note}>The stall sees your stars and comment, but not your name. An EcoBite admin can see your name.</Text>
 
             <View style={styles.row}>
                 <Button style={{ flex: 1 }} kind="outline" label="Cancel" onPress={onClose} />
@@ -66,5 +67,6 @@ const styles = StyleSheet.create({
     stars: { flexDirection: 'row', justifyContent: 'center', marginTop: S.lg },
     star: { width: 52, height: 52, alignItems: 'center', justifyContent: 'center' },
     label: { ...StyleSheet.flatten(t.strong), textAlign: 'center', minHeight: 22, marginBottom: S.md },
+    note: { ...StyleSheet.flatten(t.small), color: C.inkSoft, marginTop: S.sm },
     row: { flexDirection: 'row', gap: S.sm, marginTop: S.lg },
 });

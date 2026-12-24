@@ -12,3 +12,4 @@ export * from './Admin';
 export * from './Bars';
 export * from './Bits';
 export * from './Choice';
+export * from './Rating';

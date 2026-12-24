@@ -251,7 +251,7 @@ export default function QrScannerScreen() {
             <Text style={[t.price, s.center]}>{receipt.portions} × {receipt.item_name}</Text>
             <View style={s.stats}>
                 <StatRow label="CO₂e prevented" value={`${receipt.co2_saved_kg} kg`} />
-                <StatRow label="Student eco-points" value={`+${receipt.points_awarded} pts`} last />
+                <StatRow label="Student eco-points" value={receipt.points_awarded > 0 ? `+${receipt.points_awarded} pts` : 'Daily limit reached'} last />
             </View>
             <Button style={s.big} label="Scan Next Student" onPress={() => setReceipt(null)} />
         </>
