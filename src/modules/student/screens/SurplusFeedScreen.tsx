@@ -196,7 +196,7 @@ export default function SurplusFeedScreen({
         const price = Number(listing.discounted_price);
         const covered = !!payForward?.is_promo_day && price > 0 && payForward.balance >= price;
         const priceLine = covered
-            ? `💚 Pay Forward Day: this ${formatPrice(price)} meal should be covered by donations (while the pool lasts)`
+            ? `Pay Forward Day: this ${formatPrice(price)} meal should be covered by donations (while the pool lasts)`
             : `${formatPrice(listing.discounted_price)} · pay at the counter`;
         const body = `${listing.item_name} at ${listing.vendors?.stall_name ?? 'vendor'}\n${priceLine}\n\nYou'll have up to 15 minutes to collect it.`;
 
@@ -258,7 +258,7 @@ export default function SurplusFeedScreen({
             coveredAmount = Number(cov?.amount ?? 0);
         }
         if (coveredAmount > 0) {
-            Alert.alert('Covered by Pay Forward 💚', `This meal (${rm(coveredAmount)}) is paid for by Pay Forward donations. Pay ${rm(0)} at the counter.`);
+            Alert.alert('Covered by Pay Forward', `This meal (${rm(coveredAmount)}) is paid for by Pay Forward donations. Pay ${rm(0)} at the counter.`);
         }
 
         setReservingId(null);
@@ -345,7 +345,7 @@ export default function SurplusFeedScreen({
                 <ChipRow>
                     <Chip label="Any" active={!category} onPress={() => setCategory(null)} />
                     {FOOD_CATEGORIES.map((c) => (
-                        <Chip key={c} label={c} active={category === c} onPress={() => setCategory(c)} />
+                        <Chip key={c} label={c[0].toUpperCase() + c.slice(1)} active={category === c} onPress={() => setCategory(c)} />
                     ))}
                 </ChipRow>
                 <Text style={styles.filterLabel}>Time left to pick up</Text>
@@ -406,7 +406,7 @@ export default function SurplusFeedScreen({
                                     title={expiringVouchers.length === 1
                                         ? `${expiringVouchers[0].title} expires ${expiryWords(expiringVouchers[0].expiresAt)}`
                                         : `${expiringVouchers.length} vouchers expire soon`}
-                                    text="Use it as soon as possible. Tap to show the QR."
+                                    text={`Use ${expiringVouchers.length === 1 ? 'it' : 'them'} as soon as possible. Tap to show the QR.`}
                                 />
                             ) : null}
                             {canReserve === false ? (

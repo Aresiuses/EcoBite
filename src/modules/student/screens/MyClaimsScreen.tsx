@@ -160,7 +160,7 @@ export default function MyClaimsScreen({
                         onProfileChanged();
                         // Collected by a tapau buddy: useTapau says where to meet instead
                         if (tapauRef.current.joined.some((j) => j.reservation_id === row.id)) return;
-                        Alert.alert('Enjoy your meal! 🌱', 'Your claim was verified. Check your CO₂ savings below.');
+                        Alert.alert('Enjoy your meal!', 'Your claim was verified. Check your CO₂ savings below.');
                     }
                 }
             )
