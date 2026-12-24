@@ -1,10 +1,17 @@
 import React, { useState, useEffect, useCallback } from 'react';
 import { rm } from '../../../lib/money';
-import { Alert, StyleSheet, Text, View } from 'react-native';
+import { StyleSheet, Text, View } from 'react-native';
 import { supabase } from '../../../lib/supabase';
-import { Vendor, SurplusListing } from '../../../types/database';
+import { SurplusListing } from '../../../types/database';
 import VendorPage, { VendorLoading } from '../components/VendorPage';
-import { Button, C, Card, CardLabel, Notice, R, S, StatRow, t } from '../../../ui';
+import { C, Card, CardLabel, Notice, R, S, StatRow, t } from '../../../ui';
+
+interface ReservationRow {
+    listing_id: string;
+    portions_reserved: number;
+    status: string;
+    pickup_deadline: string;
+}
 
 const DAYS_OF_WEEK = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 
@@ -26,16 +33,62 @@ interface DayMetric {
     totalUnsold: number;
 }
 
+const plural = (n: number, word: string) => `${n} ${word}${n === 1 ? '' : 's'}`;
+
+/** Every reservation of these listings. Read in pages, because the database returns at most 1000 rows at a time. */
+async function fetchReservations(listingIds: string[]) {
+    const rows: ReservationRow[] = [];
+    for (let i = 0; i < listingIds.length; i += 100) {
+        for (let from = 0; ; ) {
+            const { data, error } = await supabase
+                .from('reservations')
+                .select('listing_id, portions_reserved, status, pickup_deadline')
+                .in('listing_id', listingIds.slice(i, i + 100))
+                .order('id')
+                .range(from, from + 999);
+            if (error) return { rows, error };
+            rows.push(...data);
+            if (data.length < 1000) break;
+            from += data.length;
+        }
+    }
+    return { rows, error: null };
+}
+
+/** Where the portions of one listing went. */
+function countPortions(item: SurplusListing, reservations: ReservationRow[], now: number) {
+    let collected = 0;
+    let notCollected = 0;
+    let waiting = 0;
+    reservations.forEach((r) => {
+        if (r.status === 'claimed') collected += r.portions_reserved;
+        else if (r.status === 'expired') notCollected += r.portions_reserved;
+        else if (r.status === 'pending') {
+            if (new Date(r.pickup_deadline).getTime() <= now) notCollected += r.portions_reserved;
+            else waiting += r.portions_reserved;
+        }
+    });
+    const soldAtCounter = Math.max(0, item.total_portions - item.remaining_portions - collected - notCollected - waiting);
+    const isClosed = item.status === 'expired' || item.status === 'cancelled' || new Date(item.expires_at).getTime() <= now;
+
+    return {
+        collected, notCollected, soldAtCounter,
+        rescued: collected + soldAtCounter,
+        unsold: (isClosed ? item.remaining_portions : 0) + notCollected,
+    };
+}
+
 export default function WasteAnalyticsScreen() {
     const [loading, setLoading] = useState(true);
     const [refreshing, setRefreshing] = useState(false);
     const [loadError, setLoadError] = useState<string | null>(null); // so a failed load never looks like zero drops
-    const [seeding, setSeeding] = useState(false);
-    const [vendor, setVendor] = useState<Vendor | null>(null);
 
     // Aggregated Metrics
     const [totalListedPortions, setTotalListedPortions] = useState(0);
     const [totalRescuedPortions, setTotalRescuedPortions] = useState(0);
+    const [totalCollected, setTotalCollected] = useState(0);
+    const [totalSoldAtCounter, setTotalSoldAtCounter] = useState(0);
+    const [totalNotCollected, setTotalNotCollected] = useState(0);
     const [totalRevenueRecovered, setTotalRevenueRecovered] = useState(0);
     const [totalCo2DivertedKg, setTotalCo2DivertedKg] = useState(0);
     const [weeklyStats, setWeeklyStats] = useState<DayMetric[]>([]);
@@ -58,7 +111,6 @@ export default function WasteAnalyticsScreen() {
             setLoading(false);
             return;
         }
-        setVendor(vendorData);
 
         // Fetch all historical listings for this vendor
         const { data: listings, error } = await supabase
@@ -67,19 +119,34 @@ export default function WasteAnalyticsScreen() {
             .eq('vendor_id', vendorData.id)
             .order('created_at', { ascending: false });
 
-        setLoadError(error?.message ?? null);
         if (error || !listings) {
+            setLoadError(error?.message ?? null);
             setLoading(false);
             return;
         }
 
-        computeMetrics(listings as SurplusListing[]);
+        const { rows, error: reservationError } = await fetchReservations(listings.map((l) => l.id));
+        if (reservationError) {
+            setLoadError(reservationError.message);
+            setLoading(false);
+            return;
+        }
+
+        computeMetrics(listings as SurplusListing[], rows);
+        setLoadError(null); // only now, so a retry never shows zeros while it loads
         setLoading(false);
     }, []);
 
-    function computeMetrics(listings: SurplusListing[]) {
+    function computeMetrics(listings: SurplusListing[], reservations: ReservationRow[]) {
+        const now = Date.now();
+        const byListing: Record<string, ReservationRow[]> = {};
+        reservations.forEach((r) => (byListing[r.listing_id] ??= []).push(r));
+
         let listedSum = 0;
         let rescuedSum = 0;
+        let collectedSum = 0;
+        let soldAtCounterSum = 0;
+        let notCollectedSum = 0;
         let revenueSum = 0;
         let co2Sum = 0;
         const emissionFactor = 2.5; // kg CO2e per kg food
@@ -104,16 +171,13 @@ export default function WasteAnalyticsScreen() {
         > = {};
 
         listings.forEach((item) => {
-            const isClosed =
-                item.status === 'expired' ||
-                item.status === 'cancelled' ||
-                new Date(item.expires_at).getTime() <= Date.now();
-
-            const unsold = isClosed ? item.remaining_portions : 0;
-            const rescued = Math.max(0, item.total_portions - item.remaining_portions);
+            const { collected, soldAtCounter, notCollected, rescued, unsold } = countPortions(item, byListing[item.id] ?? [], now);
 
             listedSum += item.total_portions;
             rescuedSum += rescued;
+            collectedSum += collected;
+            soldAtCounterSum += soldAtCounter;
+            notCollectedSum += notCollected;
             revenueSum += rescued * Number(item.discounted_price);
             co2Sum += rescued * Number(item.weight_per_portion_kg) * emissionFactor;
 
@@ -138,6 +202,9 @@ export default function WasteAnalyticsScreen() {
 
         setTotalListedPortions(listedSum);
         setTotalRescuedPortions(rescuedSum);
+        setTotalCollected(collectedSum);
+        setTotalSoldAtCounter(soldAtCounterSum);
+        setTotalNotCollected(notCollectedSum);
         setTotalRevenueRecovered(revenueSum);
         setTotalCo2DivertedKg(co2Sum);
         setWeeklyStats(dayOrder.map((idx) => dayMap[idx]));
@@ -145,16 +212,14 @@ export default function WasteAnalyticsScreen() {
         // Build Dish Breakdown & Actionable Procurement Alerts
         const dishList: DishAnalytics[] = Object.entries(dishMap)
             .map(([itemName, stats]) => {
-                const unsoldRatePct =
-                    stats.totalListed > 0 ? Math.round((stats.totalUnsold / stats.totalListed) * 100) : 0;
-                // Recommend 15% - 25% batch reduction when chronic surplus occurs
-                const recommendedReductionPct =
-                    unsoldRatePct >= 30 ? 25 : unsoldRatePct >= 15 ? 20 : stats.totalListed >= 8 ? 15 : 0;
+                const unsoldRate = stats.totalListed > 0 ? (stats.totalUnsold * 100) / stats.totalListed : 0;
+                // Advice needs at least 3 drops of the dish and at least 15% unsold
+                const recommendedReductionPct = stats.occurrences < 3 || unsoldRate < 15 ? 0 : unsoldRate >= 30 ? 25 : 20;
 
                 return {
                     itemName,
                     ...stats,
-                    unsoldRatePct,
+                    unsoldRatePct: Math.round(unsoldRate),
                     recommendedReductionPct,
                 };
             })
@@ -173,108 +238,30 @@ export default function WasteAnalyticsScreen() {
         setRefreshing(false);
     };
 
-    // Optional helper for demo/testing so charts populate with multi-day history
-    async function handleSeedSampleHistory() {
-        if (!vendor) {
-            Alert.alert('Profile Required', 'Save your Stall Profile first.');
-            return;
-        }
-
-        setSeeding(true);
-        const now = Date.now();
-        const dayMs = 24 * 60 * 60 * 1000;
-
-        const sampleRows = [
-            {
-                vendor_id: vendor.id,
-                item_name: 'Ayam Masak Merah + Rice',
-                food_category: 'chicken',
-                weight_per_portion_kg: 0.4,
-                total_portions: 12,
-                remaining_portions: 3, // 9 rescued, 3 unsold
-                discounted_price: 2.5,
-                dietary_tags: ['Halal'],
-                allergens: [],
-                safety_checklist_passed: true,
-                expires_at: new Date(now - 1 * dayMs + 3600000).toISOString(),
-                status: 'expired',
-                created_at: new Date(now - 1 * dayMs).toISOString(),
-            },
-            {
-                vendor_id: vendor.id,
-                item_name: 'Ayam Masak Merah + Rice',
-                food_category: 'chicken',
-                weight_per_portion_kg: 0.4,
-                total_portions: 10,
-                remaining_portions: 2, // 8 rescued, 2 unsold
-                discounted_price: 2.5,
-                dietary_tags: ['Halal'],
-                allergens: [],
-                safety_checklist_passed: true,
-                expires_at: new Date(now - 3 * dayMs + 3600000).toISOString(),
-                status: 'expired',
-                created_at: new Date(now - 3 * dayMs).toISOString(),
-            },
-            {
-                vendor_id: vendor.id,
-                item_name: 'Nasi Lemak Telur Mata',
-                food_category: 'rice',
-                weight_per_portion_kg: 0.3,
-                total_portions: 8,
-                remaining_portions: 0, // 100% rescued
-                discounted_price: 1.5,
-                dietary_tags: ['Halal'],
-                allergens: ['Eggs'],
-                safety_checklist_passed: true,
-                expires_at: new Date(now - 2 * dayMs + 3600000).toISOString(),
-                status: 'sold_out',
-                created_at: new Date(now - 2 * dayMs).toISOString(),
-            },
-            {
-                vendor_id: vendor.id,
-                item_name: 'Sayur Campur & Tofu',
-                food_category: 'vegetables',
-                weight_per_portion_kg: 0.25,
-                total_portions: 6,
-                remaining_portions: 2,
-                discounted_price: 1.0,
-                dietary_tags: ['Halal'],
-                allergens: ['Soy'],
-                safety_checklist_passed: true,
-                expires_at: new Date(now - 4 * dayMs + 3600000).toISOString(),
-                status: 'expired',
-                created_at: new Date(now - 4 * dayMs).toISOString(),
-            },
-        ];
-
-        const { error } = await supabase.from('listings').insert(sampleRows);
-        setSeeding(false);
-
-        if (error) {
-            Alert.alert('Seed Failed', error.message);
-        } else {
-            await loadAnalytics();
-            Alert.alert('Sample Data Added', '4 historical surplus records added for analytics demo.');
-        }
-    }
-
     if (loading) return <VendorLoading />;
+
+    const heading = { title: 'Overproduction Analytics', sub: 'Weekly surplus patterns & batch prep recommendations', refreshing, onRefresh };
+
+    // No numbers under the error: they would be zeros or out of date
+    if (loadError) {
+        return (
+            <VendorPage {...heading}>
+                <Notice icon="cloud-offline-outline" tone="danger" live title="Could not load your stats" text={`${loadError}\nTap to try again.`} onPress={loadAnalytics} />
+            </VendorPage>
+        );
+    }
 
     const maxDayTotal = Math.max(1, ...weeklyStats.map((d) => d.totalListed));
     const topRecommendations = dishBreakdown.filter((d) => d.recommendedReductionPct > 0);
     const barHeight = (n: number) => Math.round((n / maxDayTotal) * CHART);
 
     return (
-        <VendorPage
-            title="Overproduction Analytics" sub="Weekly surplus patterns & batch prep recommendations"
-            refreshing={refreshing} onRefresh={onRefresh}
-        >
-            {loadError ? (
-                <Notice icon="cloud-offline-outline" tone="danger" live title="Could not load your stats" text={`${loadError}\nTap to try again.`} onPress={loadAnalytics} />
-            ) : null}
-
+        <VendorPage {...heading}>
             <Card style={s.list}>
                 <StatRow label="Portions rescued" value={`${totalRescuedPortions}/${totalListedPortions}`} />
+                <StatRow label="Collected with EcoBite" value={String(totalCollected)} />
+                <StatRow label="Sold at the counter" value={String(totalSoldAtCounter)} />
+                <StatRow label="Reserved, not collected" value={String(totalNotCollected)} />
                 <StatRow label="Loss recovered" value={rm(totalRevenueRecovered)} />
                 <StatRow label="CO₂e prevented" value={`${totalCo2DivertedKg.toFixed(1)} kg`} last />
             </Card>
@@ -283,7 +270,7 @@ export default function WasteAnalyticsScreen() {
             <Card>
                 {topRecommendations.length === 0 ? (
                     <Text style={t.body}>
-                        No chronic overproduction alerts yet. Publish surplus drops across multiple days (or tap "+ Demo Data") to generate batch recommendations.
+                        There is not enough data yet. Advice appears when a dish has at least 3 drops and at least 15% of its portions unsold.
                     </Text>
                 ) : (
                     <>
@@ -292,7 +279,7 @@ export default function WasteAnalyticsScreen() {
                             <View key={dish.itemName} style={i > 0 && s.advice}>
                                 <Text style={t.button}>Reduce {dish.itemName} batch prep by ~{dish.recommendedReductionPct}%</Text>
                                 <Text style={t.body}>
-                                    Logged as surplus {dish.occurrences} time(s) ({dish.totalListed} total leftover portions, {dish.unsoldRatePct}% uncollected after closing).
+                                    Logged as surplus {plural(dish.occurrences, 'time')} ({dish.totalListed} total leftover portions, {dish.unsoldRatePct}% uncollected after closing).
                                 </Text>
                             </View>
                         ))}
@@ -332,15 +319,13 @@ export default function WasteAnalyticsScreen() {
                         <View style={{ flex: 1 }}>
                             <Text style={t.strong}>{dish.itemName}</Text>
                             <Text style={[t.small, { color: C.inkSoft }]}>
-                                {dish.occurrences} drop(s), {dish.totalRescued} rescued, {dish.totalUnsold} expired
+                                {plural(dish.occurrences, 'drop')}, {dish.totalRescued} rescued, {dish.totalUnsold} unsold
                             </Text>
                         </View>
                         <Text style={t.button}>{dish.totalListed} total</Text>
                     </View>
                 ))}
             </Card>
-
-            <Button kind="outline" icon="add" label="Demo Data" onPress={handleSeedSampleHistory} loading={seeding} />
         </VendorPage>
     );
 }
