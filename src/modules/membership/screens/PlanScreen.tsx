@@ -42,7 +42,7 @@ export default function PlanScreen({ refreshKey, block, onChanged }: Props) {
         refresh();
         onChanged();
         Alert.alert(
-            'Subscribed! 🎉',
+            'Subscribed!',
             `${rm(res.amount)} paid (demo). Ref ${res.reference}\nValid ${formatDate(res.starts_at)} – ${formatDate(res.ends_at)}.\n\n${block ? `${block.title}.` : 'You can now reserve surplus food.'}`
         );
         return null;

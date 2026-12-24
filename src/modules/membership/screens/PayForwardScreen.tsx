@@ -74,7 +74,7 @@ export default function PayForwardScreen({ refreshKey }: Props) {
         setCustom('');
         setMessage('');
         setLocalKey((k) => k + 1);
-        Alert.alert('Thank you! 💚', `${rm(res.amount)} added to the Pay Forward pool (demo). Ref ${res.reference}\nPool now: ${rm(res.balance)}`);
+        Alert.alert('Thank you!', `${rm(res.amount)} added to the Pay Forward pool (demo). Ref ${res.reference}\nPool now: ${rm(res.balance)}`);
         return null;
     }
 
