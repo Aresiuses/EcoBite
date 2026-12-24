@@ -272,7 +272,7 @@ export default function ManageRewardsScreen() {
                                         style={styles.input}
                                         value={form.title}
                                         onChangeText={(t) => setForm({ ...form, title: t })}
-                                        placeholder="e.g. RM5 Cafeteria Voucher"
+                                        placeholder="e.g. RM 5.00 Cafeteria Voucher"
                                         placeholderTextColor={COLORS.muted}
                                     />
                                 </Field>

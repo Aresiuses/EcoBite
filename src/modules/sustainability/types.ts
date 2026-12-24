@@ -68,7 +68,7 @@ export interface DesasiswaRow {
 /** A single line in the points history (earned from a claim, or spent on a reward). */
 export interface LedgerEntry {
     id: string;
-    kind: 'earned' | 'spent';
+    kind: 'earned' | 'spent' | 'penalty';
     title: string;
     subtitle: string;
     points: number;
@@ -85,7 +85,7 @@ export interface Voucher {
     pointsSpent?: number;
     newBalance?: number; // only right after redeeming
     expiresAt?: string | null; // v1.2
-    collectAt?: string;        // v1.2: e.g. "Any EcoBite vendor" or "Gerai Kak Ani · Cafeteria Restu Saujana"
+    collectAt?: string;        // v1.2: e.g. "Any EcoBite vendor" or "Gerai Kak Ani, Cafeteria Restu Saujana"
 }
 
 /** v1.2: where the signed-in student collects item rewards (my_reward_collection RPC). */
@@ -97,7 +97,7 @@ export interface RewardCollection {
 /** Human-readable collection point for a redemption row. */
 export function collectLabel(scope: string | null | undefined, stall?: string | null, hub?: string | null): string {
     if (scope === 'partner_stall' || scope === 'offering_stall') {
-        return stall ? `${stall}${hub ? ` · ${hub}` : ''}` : 'Your desasiswa partner stall';
+        return stall ? `${stall}${hub ? `, ${hub}` : ''}` : 'Your desasiswa partner stall';
     }
     return 'Any EcoBite vendor';
 }

@@ -2,13 +2,12 @@
 // StudentNavigator renders this for the "Impact" bottom tab. A segmented bar at the top
 // switches between the four screens: Impact · Store · History · Ranks.
 import React, { useCallback, useEffect, useState } from 'react';
-import { View, Text, TouchableOpacity, StyleSheet, ActivityIndicator } from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { StyleSheet, View } from 'react-native';
 import PersonalImpactDashboard from './screens/PersonalImpactDashboard';
 import RewardStore from './screens/RewardStore';
 import RedemptionHistory from './screens/RedemptionHistory';
 import DesasiswaLeaderboard from './screens/DesasiswaLeaderboard';
-import { COLORS } from './constants';
+import { C, LoadingCards, S, SegmentsHeader, page } from '../../ui';
 import { SustainabilityView } from './types';
 
 interface Props {
@@ -19,11 +18,11 @@ interface Props {
     initialView?: SustainabilityView; // v1.1: lets the Feed teaser open straight on "Ranks"
 }
 
-const VIEWS: { key: SustainabilityView; label: string; icon: keyof typeof Ionicons.glyphMap }[] = [
-    { key: 'impact', label: 'Impact', icon: 'leaf-outline' },
-    { key: 'store', label: 'Store', icon: 'gift-outline' },
-    { key: 'history', label: 'History', icon: 'receipt-outline' },
-    { key: 'ranks', label: 'Ranks', icon: 'trophy-outline' },
+const VIEWS: { key: SustainabilityView; label: string }[] = [
+    { key: 'impact', label: 'Impact' },
+    { key: 'store', label: 'Store' },
+    { key: 'history', label: 'History' },
+    { key: 'ranks', label: 'Ranks' },
 ];
 
 export default function SustainabilityNavigator({
@@ -44,35 +43,11 @@ export default function SustainabilityNavigator({
         // eslint-disable-next-line react-hooks/exhaustive-deps
     }, [view]);
 
-    if (!studentId) {
-        return (
-            <View style={styles.center}>
-                <ActivityIndicator color={COLORS.green} />
-            </View>
-        );
-    }
+    if (!studentId) return <View style={[styles.container, styles.top]}><LoadingCards /></View>;
 
     return (
         <View style={styles.container}>
-            <View style={styles.segment}>
-                {VIEWS.map((v) => {
-                    const active = view === v.key;
-                    return (
-                        <TouchableOpacity
-                            key={v.key}
-                            style={[styles.segmentBtn, active && styles.segmentBtnActive]}
-                            onPress={() => setView(v.key)}
-                            activeOpacity={0.8}
-                        >
-                            <Ionicons name={v.icon} size={15} color={active ? COLORS.greenDark : COLORS.muted} />
-                            <Text numberOfLines={1} style={[styles.segmentText, active && styles.segmentTextActive]}>
-                                {v.label}
-                            </Text>
-                        </TouchableOpacity>
-                    );
-                })}
-            </View>
-
+            <SegmentsHeader items={VIEWS} value={view} onChange={setView} />
             <View style={{ flex: 1 }}>
                 {view === 'impact' && <PersonalImpactDashboard refreshKey={refreshKey} onNavigate={setView} />}
                 {view === 'store' && <RewardStore balance={ecoPoints} onRedeemed={onRedeemed} onRefreshBalance={onProfileChanged} />}
@@ -86,17 +61,6 @@ export default function SustainabilityNavigator({
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: COLORS.bg },
-    center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.bg },
-    segment: {
-        flexDirection: 'row', marginHorizontal: 16, marginTop: 12, padding: 3, borderRadius: 12,
-        backgroundColor: COLORS.card, borderWidth: 1, borderColor: COLORS.border,
-    },
-    segmentBtn: {
-        flex: 1, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 4,
-        paddingVertical: 8, borderRadius: 9,
-    },
-    segmentBtnActive: { backgroundColor: COLORS.greenLight },
-    segmentText: { fontSize: 12, fontWeight: '600', color: COLORS.muted },
-    segmentTextActive: { color: COLORS.greenDark, fontWeight: '800' },
+    container: { flex: 1, backgroundColor: C.ground },
+    top: { ...page, paddingHorizontal: S.lg, paddingTop: S.xs },
 });

@@ -3,12 +3,12 @@
 // (use_reward_voucher RPC). The modal listens with Realtime and flips to "Used" the moment
 // the vendor accepts it, so both sides see the same result.
 import React, { useEffect, useState } from 'react';
-import { Modal, View, Text, TouchableOpacity, StyleSheet } from 'react-native';
+import { Text, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import QRCode from 'react-native-qrcode-svg';
 import { supabase } from '../../../lib/supabase';
-import { COLORS, voucherQrValue } from '../constants';
+import { voucherQrValue } from '../constants';
 import { Voucher } from '../types';
+import { Button, C, CardLabel, IconLine, QrPanel, S, Sheet, t } from '../../../ui';
 
 interface Props {
     voucher: Voucher | null;
@@ -67,91 +67,40 @@ export default function VoucherQrModal({ voucher, onClose, onUsed }: Props) {
     const expired = !used && !!voucher?.expiresAt && new Date(voucher.expiresAt).getTime() <= Date.now();
 
     return (
-        <Modal visible={!!voucher} transparent animationType="slide" onRequestClose={onClose}>
-            <View style={styles.backdrop}>
-                {voucher ? (
-                    <View style={styles.sheet}>
-                        <Text style={styles.kicker}>{used ? 'VOUCHER USED' : 'REWARD VOUCHER'}</Text>
-                        <Text style={styles.title}>{voucher.title}</Text>
+        <Sheet visible={!!voucher} onClose={onClose}>
+            {voucher ? (
+                <>
+                    <CardLabel icon="gift-outline" label={used ? 'Voucher used' : 'Reward voucher'} />
+                    <Text style={t.title}>{voucher.title}</Text>
 
-                        {used ? (
-                            <View style={styles.usedBox}>
-                                <Ionicons name="checkmark-circle" size={64} color={COLORS.green} />
-                                <Text style={styles.usedText}>
-                                    Accepted at the counter{usedAt ? ` on ${formatDateTime(usedAt)}` : ''}.
-                                </Text>
-                            </View>
-                        ) : expired ? (
-                            <View style={styles.usedBox}>
-                                <Ionicons name="time-outline" size={64} color={COLORS.red} />
-                                <Text style={styles.usedText}>This voucher expired on {formatDateTime(voucher.expiresAt!)}.</Text>
-                            </View>
-                        ) : (
-                            <>
-                                <View style={styles.qrBox}>
-                                    <QRCode value={voucherQrValue(voucher.code)} size={200} />
-                                </View>
-                                <Text style={styles.hint}>Show this QR to the vendor. It can be used once.</Text>
-                            </>
-                        )}
-
-                        <Text style={[styles.code, (used || expired) && styles.codeUsed]}>{voucher.code}</Text>
-
-                        {!used && !expired && (
-                            <View style={styles.collectBox}>
-                                <Text style={styles.collectLabel}>📍 Collect at</Text>
-                                <Text style={styles.collectValue}>{voucher.collectAt ?? 'Any EcoBite vendor'}</Text>
-                                {!!voucher.expiresAt && (
-                                    <Text style={styles.collectExpiry}>Valid until {formatDateTime(voucher.expiresAt)}</Text>
-                                )}
-                            </View>
-                        )}
-
-                        {voucher.pointsSpent !== undefined && (
-                            <Text style={styles.meta}>
-                                −{voucher.pointsSpent} pts
-                                {voucher.newBalance !== undefined ? ` · New balance ${voucher.newBalance} pts` : ''}
+                    {used || expired ? (
+                        <View style={{ alignItems: 'center', gap: S.sm, marginVertical: S.xl }}>
+                            <Ionicons name={used ? 'checkmark-circle' : 'time-outline'} size={56} color={used ? C.action : C.cili} />
+                            <Text style={[t.strong, { textAlign: 'center' }]}>
+                                {used
+                                    ? `Accepted at the counter${usedAt ? ` on ${formatDateTime(usedAt)}` : ''}.`
+                                    : `This voucher expired on ${formatDateTime(voucher.expiresAt!)}.`}
                             </Text>
-                        )}
-                        {!used && <Text style={styles.meta}>You can open this voucher again from History.</Text>}
+                            <Text style={[t.code, { color: C.inkSoft, textDecorationLine: 'line-through' }]}>{voucher.code}</Text>
+                        </View>
+                    ) : (
+                        <>
+                            <QrPanel value={voucherQrValue(voucher.code)} code={voucher.code} />
+                            <Text style={[t.body, { textAlign: 'center', marginBottom: S.md }]}>Show this QR to the vendor. It can be used once.</Text>
+                            <IconLine icon="location-outline">Collect at {voucher.collectAt ?? 'Any EcoBite vendor'}</IconLine>
+                            {voucher.expiresAt ? <IconLine icon="time-outline" color={C.kunyitText}>Valid until {formatDateTime(voucher.expiresAt)}</IconLine> : null}
+                        </>
+                    )}
 
-                        <TouchableOpacity style={styles.btn} onPress={onClose}>
-                            <Text style={styles.btnText}>Done</Text>
-                        </TouchableOpacity>
-                    </View>
-                ) : null}
-            </View>
-        </Modal>
+                    {voucher.pointsSpent !== undefined ? (
+                        <IconLine icon="star-outline">
+                            −{voucher.pointsSpent} pts{voucher.newBalance !== undefined ? `. New balance ${voucher.newBalance} pts` : ''}
+                        </IconLine>
+                    ) : null}
+                    {!used ? <Text style={[t.small, { color: C.inkSoft, marginTop: S.md }]}>You can open this voucher again from History.</Text> : null}
+                    <Button style={{ marginTop: S.lg }} label="Done" onPress={onClose} />
+                </>
+            ) : null}
+        </Sheet>
     );
 }
-
-const styles = StyleSheet.create({
-    backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.5)', justifyContent: 'flex-end' },
-    sheet: {
-        backgroundColor: '#fff', borderTopLeftRadius: 20, borderTopRightRadius: 20, padding: 24,
-        alignItems: 'center', gap: 4,
-    },
-    kicker: { fontSize: 12, fontWeight: '800', color: COLORS.green, letterSpacing: 1 },
-    title: { fontSize: 20, fontWeight: '800', color: COLORS.text, textAlign: 'center' },
-    qrBox: {
-        padding: 16, backgroundColor: '#fff', borderRadius: 12, borderWidth: 1, borderColor: COLORS.border,
-        marginVertical: 14,
-    },
-    hint: { fontSize: 13, color: '#334155', textAlign: 'center' },
-    usedBox: { alignItems: 'center', gap: 8, marginVertical: 18 },
-    usedText: { fontSize: 14, color: COLORS.text, textAlign: 'center' },
-    code: { fontSize: 22, fontWeight: '800', letterSpacing: 2, color: COLORS.greenDark, marginTop: 8 },
-    codeUsed: { color: COLORS.muted, textDecorationLine: 'line-through' },
-    meta: { fontSize: 12, color: COLORS.muted, textAlign: 'center' },
-    collectBox: {
-        alignSelf: 'stretch', backgroundColor: COLORS.greenLight, borderRadius: 10, padding: 10, marginTop: 10, alignItems: 'center',
-    },
-    collectLabel: { fontSize: 11, fontWeight: '800', color: COLORS.greenDark },
-    collectValue: { fontSize: 14, fontWeight: '800', color: COLORS.text, marginTop: 2, textAlign: 'center' },
-    collectExpiry: { fontSize: 11, color: COLORS.amber, fontWeight: '700', marginTop: 4 },
-    btn: {
-        backgroundColor: COLORS.green, borderRadius: 10, paddingVertical: 12, alignSelf: 'stretch',
-        alignItems: 'center', marginTop: 14,
-    },
-    btnText: { color: '#fff', fontWeight: '700', fontSize: 16 },
-});

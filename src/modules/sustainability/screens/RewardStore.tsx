@@ -3,14 +3,13 @@
 // UC-SU06: Check balance before redeeming (UI check here + server check inside the RPC)
 // v1.1: after redeeming, the student gets a voucher QR to show at the counter (VoucherQrModal).
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-    View, Text, FlatList, StyleSheet, TouchableOpacity, RefreshControl, ActivityIndicator, Alert,
-} from 'react-native';
+import { View, Text, FlatList, StyleSheet, RefreshControl, Alert } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
-import { COLORS, REWARD_CATEGORY_ICON, isItemReward } from '../constants';
+import { REWARD_CATEGORY_ICON, isItemReward } from '../constants';
 import { RedeemResult, Reward, RewardCollection, Voucher, collectLabel } from '../types';
 import VoucherQrModal from '../components/VoucherQrModal';
+import { Button, C, Card, EmptyState, IconLine, IconName, LoadingCards, PlainBar, S, page, t } from '../../../ui';
 
 interface Props {
     balance: number;
@@ -55,7 +54,7 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
         if (reward.vendor_id) return { label: 'Only at the stall offering it', blocked: false };
         if (!isItemReward(reward.category)) return { label: 'Any EcoBite vendor', blocked: false };
         const p = collection?.partner;
-        if (p) return { label: `${p.stall_name}${p.campus_hub ? ` · ${p.campus_hub}` : ''} (${collection?.desasiswa} partner stall)`, blocked: false };
+        if (p) return { label: `${p.stall_name}${p.campus_hub ? `, ${p.campus_hub}` : ''} (${collection?.desasiswa} partner stall)`, blocked: false };
         return {
             label: collection?.desasiswa
                 ? `No partner stall for ${collection.desasiswa} yet`
@@ -118,23 +117,10 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
         onRedeemed();
     }
 
-    if (loading) {
-        return (
-            <View style={styles.center}>
-                <ActivityIndicator color={COLORS.green} />
-            </View>
-        );
-    }
+    if (loading) return <View style={styles.list}><LoadingCards /></View>;
 
     return (
         <View style={styles.container}>
-            <View style={styles.balanceBar}>
-                <Ionicons name="sparkles" size={16} color={COLORS.greenDark} />
-                <Text style={styles.balanceText}>
-                    Your balance: <Text style={styles.balanceValue}>{balance} pts</Text>
-                </Text>
-            </View>
-
             <FlatList
                 data={rewards}
                 keyExtractor={(r) => String(r.id)}
@@ -147,68 +133,52 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
                             onRefreshBalance();
                             load();
                         }}
-                        colors={[COLORS.green]}
+                        colors={[C.action]}
                     />
                 }
-                ListEmptyComponent={
-                    <View style={styles.empty}>
-                        <Ionicons name="gift-outline" size={36} color={COLORS.muted} />
-                        <Text style={styles.emptyText}>No rewards available right now. Check back soon!</Text>
+                ListHeaderComponent={
+                    <View style={styles.balance}>
+                        <Text style={t.body}>Your balance:</Text>
+                        <Text style={t.price}>{balance} pts</Text>
                     </View>
                 }
+                ListEmptyComponent={<EmptyState title="No rewards available right now." text="Check back soon!" />}
                 renderItem={({ item }) => {
                     const outOfStock = item.stock !== null && item.stock <= 0;
                     const where = whereToCollect(item);
                     const affordable = balance >= item.points_cost;
-                    const disabled = outOfStock || redeemingId !== null;
-                    const icon = (REWARD_CATEGORY_ICON[item.category ?? 'other'] ?? 'star-outline') as keyof typeof Ionicons.glyphMap;
-                    const progress = Math.min(1, balance / Math.max(1, item.points_cost));
+                    const icon = (REWARD_CATEGORY_ICON[item.category ?? 'other'] ?? 'star-outline') as IconName;
+                    const quiet = outOfStock || !affordable; // rewards you can get now stand out from these
 
                     return (
-                        <View style={[styles.card, outOfStock && { opacity: 0.55 }]}>
-                            <View style={styles.cardTop}>
-                                <View style={styles.iconBox}>
-                                    <Ionicons name={icon} size={22} color={COLORS.green} />
-                                </View>
-                                <View style={{ flex: 1 }}>
-                                    <Text style={styles.title}>{item.title ?? item.reward_name}</Text>
-                                    {!!item.description && <Text style={styles.desc}>{item.description}</Text>}
-                                    <Text style={styles.stock}>
-                                        {item.stock === null ? 'Unlimited' : outOfStock ? 'Out of stock' : `${item.stock} left`}
-                                    </Text>
-                                    <Text style={[styles.where, where.blocked && { color: COLORS.red }]}>
-                                        📍 {where.label}
-                                    </Text>
-                                </View>
-                                <View style={styles.costPill}>
-                                    <Text style={styles.costText}>{item.points_cost} pts</Text>
-                                </View>
+                        <Card>
+                            <View style={styles.top}>
+                                <Ionicons name={icon} size={22} color={quiet ? C.inkSoft : C.ink} style={{ marginTop: 2 }} />
+                                <Text style={[t.title, { flex: 1 }, quiet && { color: C.inkSoft }]}>{item.title ?? item.reward_name}</Text>
+                                <Text style={[t.title, quiet && { color: C.inkSoft }]}>{item.points_cost} pts</Text>
                             </View>
+                            {item.description ? <Text style={[t.body, { marginTop: S.xs }]}>{item.description}</Text> : null}
+                            <IconLine icon={where.blocked ? 'alert-circle-outline' : 'location-outline'} color={where.blocked ? C.cili : C.ink}>
+                                {where.label}
+                            </IconLine>
+                            <IconLine icon="layers-outline">{item.stock === null ? 'Unlimited' : outOfStock ? 'Out of stock' : `${item.stock} left`}</IconLine>
 
-                            {!affordable && !outOfStock && (
-                                <View style={styles.progressWrap}>
-                                    <View style={styles.progressTrack}>
-                                        <View style={[styles.progressFill, { width: `${progress * 100}%` }]} />
-                                    </View>
-                                    <Text style={styles.progressText}>{item.points_cost - balance} pts to go</Text>
+                            {!affordable && !outOfStock ? (
+                                <View style={{ marginTop: S.md, gap: S.xs }}>
+                                    <Text style={t.strong}>{item.points_cost - balance} pts to go</Text>
+                                    <PlainBar share={balance / Math.max(1, item.points_cost)} />
                                 </View>
-                            )}
+                            ) : null}
 
-                            <TouchableOpacity
-                                style={[styles.redeemBtn, (!affordable || outOfStock) && styles.redeemBtnDisabled]}
-                                disabled={disabled}
+                            <Button
+                                style={{ marginTop: S.lg }}
+                                label={outOfStock ? 'Out of stock' : affordable ? 'Redeem' : 'Not enough points'}
+                                unavailable={!outOfStock && (!affordable || where.blocked)}
+                                loading={redeemingId === item.id}
+                                disabled={outOfStock || redeemingId !== null}
                                 onPress={() => confirmRedeem(item)}
-                                activeOpacity={0.8}
-                            >
-                                {redeemingId === item.id ? (
-                                    <ActivityIndicator color="#fff" size="small" />
-                                ) : (
-                                    <Text style={[styles.redeemText, (!affordable || outOfStock) && styles.redeemTextDisabled]}>
-                                        {outOfStock ? 'Out of stock' : affordable ? 'Redeem' : 'Not enough points'}
-                                    </Text>
-                                )}
-                            </TouchableOpacity>
-                        </View>
+                            />
+                        </Card>
                     );
                 }}
             />
@@ -220,39 +190,8 @@ export default function RewardStore({ balance, onRedeemed, onRefreshBalance }: P
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: COLORS.bg },
-    center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.bg },
-    balanceBar: {
-        flexDirection: 'row', alignItems: 'center', gap: 8, marginHorizontal: 16, marginTop: 12,
-        padding: 12, borderRadius: 12, backgroundColor: COLORS.greenLight,
-    },
-    balanceText: { fontSize: 13, color: COLORS.greenDark },
-    balanceValue: { fontWeight: '800' },
-    list: { padding: 16, paddingBottom: 32, gap: 12 },
-    empty: { alignItems: 'center', gap: 8, paddingTop: 60 },
-    emptyText: { color: COLORS.muted, fontSize: 13, textAlign: 'center' },
-    card: {
-        backgroundColor: COLORS.card, borderRadius: 14, borderWidth: 1, borderColor: COLORS.border, padding: 14, gap: 12,
-    },
-    cardTop: { flexDirection: 'row', gap: 12, alignItems: 'flex-start' },
-    iconBox: {
-        width: 44, height: 44, borderRadius: 12, backgroundColor: COLORS.greenLight,
-        alignItems: 'center', justifyContent: 'center',
-    },
-    title: { fontSize: 15, fontWeight: '800', color: COLORS.text },
-    desc: { fontSize: 12, color: COLORS.muted, marginTop: 2 },
-    stock: { fontSize: 11, color: COLORS.amber, marginTop: 4, fontWeight: '600' },
-    where: { fontSize: 11, color: COLORS.greenDark, marginTop: 3, fontWeight: '600' },
-    costPill: { backgroundColor: COLORS.amberLight, paddingVertical: 4, paddingHorizontal: 8, borderRadius: 8 },
-    costText: { fontSize: 12, fontWeight: '800', color: COLORS.amber },
-    progressWrap: { gap: 4 },
-    progressTrack: { height: 6, borderRadius: 3, backgroundColor: COLORS.border, overflow: 'hidden' },
-    progressFill: { height: 6, backgroundColor: COLORS.green },
-    progressText: { fontSize: 11, color: COLORS.muted },
-    redeemBtn: {
-        backgroundColor: COLORS.green, borderRadius: 10, paddingVertical: 11, alignItems: 'center',
-    },
-    redeemBtnDisabled: { backgroundColor: COLORS.border },
-    redeemText: { color: '#fff', fontWeight: '800', fontSize: 13 },
-    redeemTextDisabled: { color: COLORS.muted },
+    container: { flex: 1, backgroundColor: C.ground },
+    list: { ...page, padding: S.lg, paddingBottom: S.xxl },
+    balance: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: S.sm, marginBottom: S.md },
+    top: { flexDirection: 'row', alignItems: 'flex-start', gap: S.sm },
 });

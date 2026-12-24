@@ -2,14 +2,13 @@
 // One ledger: points earned from every verified claim + points spent on rewards (with voucher codes).
 // v1.1: tap a redeemed reward to open its voucher QR again (VoucherQrModal).
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import {
-    View, Text, FlatList, StyleSheet, TouchableOpacity, RefreshControl, ActivityIndicator,
-} from 'react-native';
+import { View, Text, FlatList, Pressable, StyleSheet, RefreshControl } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
-import { COLORS } from '../constants';
 import { LedgerEntry, Redemption, Voucher, collectLabel } from '../types';
+import { penaltyText } from '../../tapau/codes';
 import VoucherQrModal from '../components/VoucherQrModal';
+import { C, Card, Chip, ChipRow, EmptyState, IconName, LoadingCards, Notice, R, S, StatRow, page, t } from '../../../ui';
 
 interface Props {
     studentId: string;
@@ -17,7 +16,12 @@ interface Props {
     refreshKey: number;
 }
 
-type Filter = 'all' | 'earned' | 'spent';
+/** Entry ids start with where they come from: claim, tapau, reward, penalty. */
+const ICONS: Record<string, IconName> = { c: 'leaf-outline', t: 'bag-handle-outline', r: 'gift-outline', p: 'alert-circle-outline' };
+
+type Filter = 'all' | LedgerEntry['kind'];
+
+const FILTERS: Record<Filter, string> = { all: 'All', earned: 'Earned', spent: 'Redeemed', penalty: 'Penalties' };
 
 interface ClaimRow {
     id: string;
@@ -73,9 +77,9 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
         if (carriedRes.error) console.warn('[sustainability] load tapau bonus failed:', carriedRes.error.message);
         const lost: LedgerEntry[] = (penaltiesRes.data ?? []).map((p) => ({
             id: `p-${p.id}`,
-            kind: 'spent',
+            kind: 'penalty',
             title: 'Tapau Buddy penalty',
-            subtitle: `${p.reason} · ${p.demerits >= 2 ? 'offence' : 'warning'}`,
+            subtitle: penaltyText(p.reason),
             points: Number(p.points_lost),
             date: p.created_at,
         }));
@@ -95,21 +99,18 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
             id: `c-${c.id}`,
             kind: 'earned',
             title: c.listings?.item_name ?? 'Rescued meal',
-            subtitle: `${Number(c.co2_prevented_kg ?? 0).toFixed(2)} kg CO₂e prevented${c.byoc_verified ? ' · BYOC bonus' : ''}`,
+            subtitle: `${Number(c.co2_prevented_kg ?? 0).toFixed(2)} kg CO₂e prevented${c.byoc_verified ? ', BYOC bonus' : ''}`,
             points: Number(c.points_awarded ?? 0),
             date: c.claimed_at ?? c.created_at,
         }));
 
         const spent: LedgerEntry[] = ((redemptionsRes.data ?? []) as Redemption[]).map((r) => {
-            const expired = r.status !== 'used' && !!r.expires_at && new Date(r.expires_at).getTime() <= Date.now();
             const cv = Array.isArray(r.collect_vendor) ? r.collect_vendor[0] : r.collect_vendor;
             return {
             id: `r-${r.id}`,
             kind: 'spent' as const,
             title: r.reward_store?.title ?? 'Reward',
-            subtitle: r.redemption_code
-                ? `Code ${r.redemption_code} · ${r.status === 'used' ? 'used' : expired ? 'expired' : 'tap to show QR'}`
-                : 'Redeemed',
+            subtitle: r.redemption_code ? '' : 'Redeemed', // with a code, the row shows the code and its state
             points: Number(r.points_spent ?? r.points_used ?? 0),
             date: r.created_at,
             voucher: r.redemption_code
@@ -140,16 +141,9 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
         [entries, filter]
     );
 
-    const totalEarned = entries.filter((e) => e.kind === 'earned').reduce((s, e) => s + e.points, 0);
-    const totalSpent = entries.filter((e) => e.kind === 'spent').reduce((s, e) => s + e.points, 0);
+    const total = (kind: LedgerEntry['kind']) => entries.filter((e) => e.kind === kind).reduce((s, e) => s + e.points, 0);
 
-    if (loading) {
-        return (
-            <View style={styles.center}>
-                <ActivityIndicator color={COLORS.green} />
-            </View>
-        );
-    }
+    if (loading) return <View style={styles.list}><LoadingCards /></View>;
 
     return (
         <>
@@ -165,73 +159,65 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
                         setRefreshing(true);
                         load();
                     }}
-                    colors={[COLORS.green]}
+                    colors={[C.action]}
                 />
             }
             ListHeaderComponent={
-                <View style={{ gap: 12, marginBottom: 4 }}>
-                    {errorText && <Text style={styles.error}>Could not load everything: {errorText}</Text>}
-                    <View style={styles.summary}>
-                        <SummaryItem label="Balance" value={`${balance}`} color={COLORS.greenDark} />
-                        <View style={styles.vDivider} />
-                        <SummaryItem label="Earned" value={`+${totalEarned}`} color={COLORS.green} />
-                        <View style={styles.vDivider} />
-                        <SummaryItem label="Spent" value={`−${totalSpent}`} color={COLORS.red} />
-                    </View>
-                    <View style={styles.filters}>
-                        {(['all', 'earned', 'spent'] as Filter[]).map((f) => (
-                            <TouchableOpacity
-                                key={f}
-                                style={[styles.chip, filter === f && styles.chipActive]}
-                                onPress={() => setFilter(f)}
-                            >
-                                <Text style={[styles.chipText, filter === f && styles.chipTextActive]}>
-                                    {f === 'all' ? 'All' : f === 'earned' ? 'Earned' : 'Redeemed'}
-                                </Text>
-                            </TouchableOpacity>
+                <View style={{ marginBottom: S.lg }}>
+                    {errorText ? <Notice icon="alert-circle-outline" tone="danger" title={`Could not load everything: ${errorText}`} /> : null}
+                    <Card style={{ paddingVertical: S.sm }}>
+                        <StatRow label="Balance" value={`${balance}`} />
+                        <StatRow label="Earned" value={`+${total('earned')}`} />
+                        <StatRow label="Spent" value={`−${total('spent')}`} />
+                        <StatRow label="Penalties" value={`−${total('penalty')}`} last />
+                    </Card>
+                    <ChipRow>
+                        {(Object.keys(FILTERS) as Filter[]).map((f) => (
+                            <Chip
+                                key={f} label={FILTERS[f]}
+                                active={filter === f} onPress={() => setFilter(f)}
+                            />
                         ))}
-                    </View>
+                    </ChipRow>
                 </View>
             }
             ListEmptyComponent={
-                <View style={styles.empty}>
-                    <Ionicons name="receipt-outline" size={36} color={COLORS.muted} />
-                    <Text style={styles.emptyText}>
-                        {filter === 'spent' ? 'No redemptions yet.' : 'No points yet. Claim a meal to start earning!'}
-                    </Text>
-                </View>
+                filter === 'spent'
+                    ? <EmptyState title="No redemptions yet." />
+                    : filter === 'penalty' ? <EmptyState title="No penalties." />
+                    : <EmptyState title="No points yet." text="Claim a meal to start earning!" />
             }
-            renderItem={({ item }) => {
-                const earned = item.kind === 'earned';
-                const voucher = item.voucher;
-                const usable = !!voucher && voucher.status !== 'used'
-                    && !(voucher.expiresAt && new Date(voucher.expiresAt).getTime() <= Date.now());
+            renderItem={({ item, index }) => {
+                const { voucher } = item;
+                const used = voucher?.status === 'used';
+                const expired = !used && !!voucher?.expiresAt && new Date(voucher.expiresAt).getTime() <= Date.now();
+                const usable = !!voucher && !used && !expired;
                 return (
-                    <TouchableOpacity
-                        style={styles.row}
-                        activeOpacity={voucher ? 0.7 : 1}
+                    <Pressable
+                        style={({ pressed }) => [
+                            styles.row, index === 0 && styles.first, index === shown.length - 1 && styles.last, pressed && { opacity: 0.75 },
+                        ]}
                         disabled={!voucher}
+                        accessibilityRole={voucher ? 'button' : undefined}
                         onPress={() => voucher && setOpenVoucher(voucher)}
                     >
-                        <View style={[styles.rowIcon, { backgroundColor: earned ? COLORS.greenLight : COLORS.redLight }]}>
-                            <Ionicons
-                                name={earned ? 'leaf-outline' : 'gift-outline'}
-                                size={18}
-                                color={earned ? COLORS.green : COLORS.red}
-                            />
-                        </View>
+                        <Ionicons name={ICONS[item.id[0]] ?? 'leaf-outline'} size={22} color={C.ink} />
                         <View style={{ flex: 1 }}>
-                            <Text style={styles.rowTitle} numberOfLines={1}>{item.title}</Text>
-                            <Text style={styles.rowSub} numberOfLines={1}>{item.subtitle}</Text>
-                            <Text style={styles.rowDate}>{formatDate(item.date)}</Text>
+                            <Text style={t.strong}>{item.title}</Text>
+                            {voucher ? <Text style={t.small}>Code <Text style={[t.code, styles.code]}>{voucher.code}</Text></Text> : null}
+                            {item.subtitle ? <Text style={t.small}>{item.subtitle}</Text> : null}
+                            <Text style={[t.small, { color: C.inkSoft }]}>{formatDate(item.date)}</Text>
+                            {voucher ? (
+                                <View style={styles.state}>
+                                    {usable ? <Ionicons name="qr-code-outline" size={18} color={C.action} /> : null}
+                                    <Text style={[t.smallStrong, { color: usable ? C.action : C.inkSoft }]}>
+                                        {used ? 'Used' : expired ? 'Expired' : 'Tap to show QR'}
+                                    </Text>
+                                </View>
+                            ) : null}
                         </View>
-                        <View style={{ alignItems: 'flex-end', gap: 2 }}>
-                            <Text style={[styles.rowPoints, { color: earned ? COLORS.green : COLORS.red }]}>
-                                {earned ? '+' : '−'}{item.points}
-                            </Text>
-                            {usable && <Ionicons name="qr-code-outline" size={16} color={COLORS.greenDark} />}
-                        </View>
-                    </TouchableOpacity>
+                        <Text style={t.button}>{item.kind === 'earned' ? '+' : '−'}{item.points}</Text>
+                    </Pressable>
                 );
             }}
         />
@@ -240,45 +226,16 @@ export default function RedemptionHistory({ studentId, balance, refreshKey }: Pr
     );
 }
 
-function SummaryItem({ label, value, color }: { label: string; value: string; color: string }) {
-    return (
-        <View style={styles.summaryItem}>
-            <Text style={[styles.summaryValue, { color }]}>{value}</Text>
-            <Text style={styles.summaryLabel}>{label}</Text>
-        </View>
-    );
-}
-
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: COLORS.bg },
-    center: { flex: 1, alignItems: 'center', justifyContent: 'center', backgroundColor: COLORS.bg },
-    list: { padding: 16, paddingBottom: 32, gap: 10 },
-    error: { color: COLORS.red, fontSize: 12 },
-    summary: {
-        flexDirection: 'row', backgroundColor: COLORS.card, borderRadius: 14, borderWidth: 1,
-        borderColor: COLORS.border, paddingVertical: 14,
-    },
-    summaryItem: { flex: 1, alignItems: 'center' },
-    summaryValue: { fontSize: 20, fontWeight: '800' },
-    summaryLabel: { fontSize: 11, color: COLORS.muted, marginTop: 2 },
-    vDivider: { width: 1, backgroundColor: COLORS.border },
-    filters: { flexDirection: 'row', gap: 8 },
-    chip: {
-        paddingVertical: 6, paddingHorizontal: 14, borderRadius: 999, borderWidth: 1,
-        borderColor: COLORS.border, backgroundColor: COLORS.card,
-    },
-    chipActive: { backgroundColor: COLORS.greenLight, borderColor: COLORS.green },
-    chipText: { fontSize: 12, color: COLORS.muted, fontWeight: '600' },
-    chipTextActive: { color: COLORS.greenDark, fontWeight: '800' },
-    empty: { alignItems: 'center', gap: 8, paddingTop: 50 },
-    emptyText: { color: COLORS.muted, fontSize: 13, textAlign: 'center' },
+    container: { flex: 1, backgroundColor: C.ground },
+    list: { ...page, padding: S.lg, paddingBottom: S.xxl },
+    // The entries are one white sheet with lines between them
     row: {
-        flexDirection: 'row', alignItems: 'center', gap: 12, backgroundColor: COLORS.card,
-        borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, padding: 12,
+        flexDirection: 'row', alignItems: 'flex-start', gap: S.md, backgroundColor: C.card, padding: S.lg, paddingVertical: S.md,
+        borderBottomWidth: 1, borderBottomColor: C.line,
     },
-    rowIcon: { width: 36, height: 36, borderRadius: 10, alignItems: 'center', justifyContent: 'center' },
-    rowTitle: { fontSize: 14, fontWeight: '700', color: COLORS.text },
-    rowSub: { fontSize: 12, color: COLORS.muted, marginTop: 1 },
-    rowDate: { fontSize: 11, color: COLORS.muted, marginTop: 2 },
-    rowPoints: { fontSize: 16, fontWeight: '800' },
+    first: { borderTopLeftRadius: R.card, borderTopRightRadius: R.card },
+    last: { borderBottomLeftRadius: R.card, borderBottomRightRadius: R.card, borderBottomWidth: 0 },
+    code: { fontSize: t.small.fontSize, lineHeight: t.small.lineHeight },
+    state: { flexDirection: 'row', alignItems: 'center', gap: 6, marginTop: S.xs },
 });
