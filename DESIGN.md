@@ -185,6 +185,7 @@ objects are removed as their last screens move over.
 | `TimeStrip` | the bite, with the time in words |
 | `Sheet` | bottom sheet on phones, centred dialog from 820 px. Scrolls when tall; `top` stays in place |
 | `FullSheet` | whole screen with a Back button: chat, legal pages, food report |
+| `Result` | top of a sheet after a scan: 56 px tick or cross, a title in words, green or red background |
 | `QrPanel` | dark QR on plain white with a 24 px white margin, 232 px (200 today), code in text below |
 | `TopBar`, `TabBar`, `Segments` | app header, bottom tabs, tabs inside a screen |
 | `Stepper`, `Checkbox`, `Radio`, `SwitchRow` | 44 px targets, with screen reader labels |
@@ -239,6 +240,9 @@ order a vendor thinks: what, how many, price, how long, allergens. Publish stays
 **Vendor Stock, Scan, Stats, Stall.** Stock shows the time strip and three counts. Scan gives the
 camera most of the screen, and "Collect RM…" is the largest text on the confirm sheet. Stats puts
 the advice before the chart. Stall separates the profile from the presets.
+
+Nothing is drawn over the camera: its edge is the frame and the status is written below it. A scan opens one sheet,
+and the result replaces the question in it. In the day chart rescued food is solid and unsold food is hollow.
 
 **Admin.** From 820 px: 224 px side menu, content up to 1200 px wide. Overview has the decisions
 waiting on the left and this month's figures on the right. Reports, disputes, appeals and refunds

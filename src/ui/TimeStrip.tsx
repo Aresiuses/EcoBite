@@ -1,5 +1,5 @@
 // The bite: a bar that gets eaten as pickup time runs out. The time is always written next to it.
-import React from 'react';
+import React, { useEffect, useRef } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 import { useCountdown } from '../modules/food-safety/hooks/useCountdown';
 import { C, S, t } from './theme';
@@ -21,10 +21,15 @@ interface Props {
     until: string;  // the deadline
     note?: string;  // shown on the right, e.g. "3 portions left"
     onTray?: boolean;
+    onExpire?: () => void; // called once when the time runs out while it is on screen
 }
 
-export default function TimeStrip({ from, until, note, onTray }: Props) {
+export default function TimeStrip({ from, until, note, onTray, onExpire }: Props) {
     const left = useCountdown(until);
+    const expired = left === 0;
+    const latest = useRef(onExpire);
+    useEffect(() => { latest.current = onExpire; });
+    useEffect(() => { if (expired) latest.current?.(); }, [expired]);
     const total = new Date(until).getTime() - new Date(from).getTime();
     const share = total > 0 ? Math.min(1, left / total) : 0;
     const urgent = left < URGENT_MIN * 60000;
