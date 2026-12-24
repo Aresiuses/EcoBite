@@ -2,6 +2,8 @@
 import React from 'react';
 import { Text, View } from 'react-native';
 import { formatDeadline } from '../utils';
+import TapauOfferButton from '../../tapau/components/TapauOfferButton';
+import { ReserveBlock } from '../../tapau/reserveBlock';
 import { Button, CardLabel, QrPanel, S, Sheet, Tag, t } from '../../../ui';
 
 export interface QrPass {
@@ -16,9 +18,11 @@ interface Props {
     pass: QrPass | null;
     onClose: () => void;
     onTapau?: () => void; // v1.3: offer to bring meals back for others
+    tapauBlock?: ReserveBlock | null; // why that is locked right now
+    onOpenPasses?: () => void;
 }
 
-export default function QrPassModal({ pass, onClose, onTapau }: Props) {
+export default function QrPassModal({ pass, onClose, onTapau, tapauBlock = null, onOpenPasses }: Props) {
     return (
         <Sheet visible={!!pass} onClose={onClose} tone="tray">
             {pass ? (
@@ -36,7 +40,7 @@ export default function QrPassModal({ pass, onClose, onTapau }: Props) {
 
                     <View style={{ gap: S.sm, marginTop: S.lg }}>
                         <Button label="Done" onPress={onClose} />
-                        {onTapau ? <Button kind="outline" onTray icon="bag-handle-outline" label="I can tapau for others" onPress={onTapau} /> : null}
+                        {onTapau ? <TapauOfferButton block={tapauBlock} onPress={onTapau} onOpenPasses={onOpenPasses} /> : null}
                     </View>
                 </>
             ) : null}

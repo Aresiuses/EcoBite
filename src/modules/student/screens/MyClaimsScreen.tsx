@@ -7,7 +7,8 @@
 // so "Rate pickup" kept showing after rating. Same for reports: the screen never checked whether the
 // student had already reported a meal. Both are now hidden once done.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { View, Text, SectionList, StyleSheet, RefreshControl, Alert, Modal, Platform, Pressable } from 'react-native';
+import { rm } from '../../../lib/money';
+import { View, Text, SectionList, StyleSheet, RefreshControl, Alert, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
 import QrPassModal, { QrPass } from '../components/QrPassModal';
@@ -17,10 +18,12 @@ import { formatDeadline, formatPrice, minutesLeft, openDirections } from '../uti
 import { ReportIncidentScreen } from '../../food-safety';
 import OfferTapauModal from '../../tapau/components/OfferTapauModal';
 import TapauCodeModal from '../../tapau/components/TapauCodeModal';
+import TapauOfferButton from '../../tapau/components/TapauOfferButton';
 import TapauPanel from '../../tapau/components/TapauPanel';
+import { reserveBlock } from '../../tapau/reserveBlock';
 import { MyTapau } from '../../tapau/types';
 import {
-    Button, C, Card, CardLabel, EmptyState, IconLine, IconName, LoadingCards, S, StatRow, Tag, TagRow, TimeStrip, Tone, page, t,
+    Button, C, Card, CardLabel, EmptyState, FullSheet, IconLine, IconName, LoadingCards, S, StatRow, Tag, TagRow, TimeStrip, Tone, page, t,
 } from '../../../ui';
 
 const RESERVATION_SELECT =
@@ -70,6 +73,7 @@ export default function MyClaimsScreen({
 }: Props) {
     const [groupQrOpen, setGroupQrOpen] = useState(false);
     const openRun = tapau.hosting?.status === 'open' ? tapau.hosting : null;
+    const tapauBlock = reserveBlock(tapau.standing, tapau.cases.find((c) => !c.i_am_buddy && c.owes));
     const tapauRef = useRef(tapau);
     tapauRef.current = tapau;
     const [reservations, setReservations] = useState<Reservation[]>([]);
@@ -264,7 +268,7 @@ export default function MyClaimsScreen({
                         />
                         {covered[item.id] || broughtBy ? (
                             <View style={{ marginTop: S.sm }}>
-                                {covered[item.id] ? <IconLine icon="heart">Covered by Pay Forward, pay RM0 at the counter</IconLine> : null}
+                                {covered[item.id] ? <IconLine icon="heart">Covered by Pay Forward, pay {rm(0)} at the counter</IconLine> : null}
                                 {broughtBy ? <IconLine icon="bag-handle">{broughtBy.host_name} is bringing this. Your own pass is a backup.</IconLine> : null}
                             </View>
                         ) : null}
@@ -272,7 +276,7 @@ export default function MyClaimsScreen({
                     <View style={styles.actions}>
                         <Button icon="qr-code-outline" label={isRun ? 'Group QR' : 'Show QR'} onPress={() => openPass(item)} />
                         {!openRun && !broughtBy && minutesLeft(item.pickup_deadline) > 1 ? (
-                            <Button kind="outline" onTray icon="bag-handle-outline" label="I can tapau for others" onPress={() => onOfferFor(item.id)} />
+                            <TapauOfferButton block={tapauBlock} onPress={() => onOfferFor(item.id)} />
                         ) : null}
                         <View style={styles.links}>
                             <Button kind="quiet" onTray icon="location-outline" label="Directions" onPress={() => openDirections(l?.vendors?.campus_hub)} />
@@ -307,7 +311,7 @@ export default function MyClaimsScreen({
                         </>
                     ) : null}
                 </TagRow>
-                {covered[item.id] ? <IconLine icon="heart">Paid by Pay Forward (RM{covered[item.id].toFixed(2)})</IconLine> : null}
+                {covered[item.id] ? <IconLine icon="heart">Paid by Pay Forward ({rm(covered[item.id])})</IconLine> : null}
 
                 {collected && feedback ? (
                     <View style={{ marginTop: S.md }}>
@@ -403,28 +407,22 @@ export default function MyClaimsScreen({
                 onSubmit={submitRating}
                 onClose={() => setRateTarget(null)}
             />
-            <Modal visible={!!reportTarget} animationType="slide" onRequestClose={() => setReportTarget(null)}>
-                <View style={{ flex: 1, backgroundColor: C.card, paddingTop: Platform.OS === 'web' ? S.md : 44 }}>
-                    <Button
-                        kind="quiet" icon="arrow-back" label="Back" onPress={() => setReportTarget(null)}
-                        style={{ alignSelf: 'flex-start', marginHorizontal: S.md }}
+            <FullSheet visible={!!reportTarget} onClose={() => setReportTarget(null)}>
+                {reportTarget && reportTarget.listings?.vendor_id ? (
+                    <ReportIncidentScreen
+                        reservationId={reportTarget.id}
+                        listingId={reportTarget.listing_id}
+                        vendorId={reportTarget.listings.vendor_id}
+                        onDone={() => {
+                            // Hide "Report food issue" straight away, then sync with the database.
+                            const id = reportTarget.id;
+                            setReports((prev) => ({ ...prev, [id]: 'open' }));
+                            setReportTarget(null);
+                            fetchReservations();
+                        }}
                     />
-                    {reportTarget && reportTarget.listings?.vendor_id ? (
-                        <ReportIncidentScreen
-                            reservationId={reportTarget.id}
-                            listingId={reportTarget.listing_id}
-                            vendorId={reportTarget.listings.vendor_id}
-                            onDone={() => {
-                                // Hide "Report food issue" straight away, then sync with the database.
-                                const id = reportTarget.id;
-                                setReports((prev) => ({ ...prev, [id]: 'open' }));
-                                setReportTarget(null);
-                                fetchReservations();
-                            }}
-                        />
-                    ) : null}
-                </View>
-            </Modal>
+                ) : null}
+            </FullSheet>
         </View>
     );
 }

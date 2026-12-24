@@ -3,6 +3,7 @@
 // UC-S05: Atomic reservation via reserve_surplus_food RPC -> QR pass.
 // Search: find food by dish name, stall, hub or food type.
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { rm } from '../../../lib/money';
 import { View, Text, FlatList, StyleSheet, RefreshControl, Alert, Pressable } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { supabase } from '../../../lib/supabase';
@@ -24,7 +25,7 @@ import DesasiswaTeaser from '../../sustainability/components/DesasiswaTeaser';
 import { useDesasiswaRace } from '../../sustainability/useDesasiswaRace';
 import { PayForwardStatus } from '../../membership/types';
 import TapauFeedCards from '../../tapau/components/TapauFeedCards';
-import { when } from '../../tapau/codes';
+import { reserveBlock } from '../../tapau/reserveBlock';
 import { TapauCase, TapauRun, TapauStanding } from '../../tapau/types';
 import { Button, C, Chip, ChipRow, EmptyState, Field, LoadingCards, Notice, S, Sheet, SwitchRow, page, t } from '../../../ui';
 
@@ -165,31 +166,18 @@ export default function SurplusFeedScreen({
         });
     }, [nonExpiredListings, search, price, hub, category, pickup, myDietOnly, profile]);
 
-    // Why reserving is blocked, in the order the database checks it (tapau_check_allowed): suspended, unpaid meal,
-    // waiting period. While a meal is unpaid the days have not started, so no date is shown then.
-    const suspended = !!tapauStanding?.suspended;
-    const until = tapauStanding?.no_reserve_until ?? null;
-    const waitingUntil = !suspended && !tapauDebt && until && new Date(until).getTime() > Date.now() ? until : null;
-    const blocked = suspended || !!tapauDebt || !!waitingUntil;
+    const block = reserveBlock(tapauStanding, tapauDebt); // why reserving is blocked, if it is
 
     function explainBlocked() {
-        const buttons = [{ text: 'Not now', style: 'cancel' as const }, ...(onOpenPasses ? [{ text: 'Open Pass tab', onPress: onOpenPasses }] : [])];
-        if (suspended) {
-            Alert.alert('Your account is suspended', "You can't reserve food after repeated missed Tapau Buddy handovers. You can send an appeal in the Pass tab.", buttons);
-        } else if (tapauDebt) {
-            Alert.alert(
-                `Pay ${tapauDebt.other_name} back first`,
-                `You owe RM${Number(tapauDebt.amount).toFixed(2)} for a meal they collected for you. See the Pass tab for when you can reserve again.`,
-                buttons
-            );
-        } else if (waitingUntil) {
-            Alert.alert(`You can reserve again on ${when(waitingUntil)}`, "You missed a Tapau Buddy handover, so you can't reserve food until then.", buttons);
-        }
+        if (!block) return;
+        Alert.alert(block.title, block.text, [
+            { text: 'Not now', style: 'cancel' }, ...(onOpenPasses ? [{ text: 'Open Pass tab', onPress: onOpenPasses }] : []),
+        ]);
     }
 
     function confirmReserve(listing: FeedListing) {
         // v1.3: a missed tapau handover can block reserving (the database enforces this too)
-        if (blocked) {
+        if (block) {
             explainBlocked();
             return;
         }
@@ -197,7 +185,7 @@ export default function SurplusFeedScreen({
         if (canReserve === false) {
             Alert.alert(
                 'Subscribe to reserve',
-                'Reserving surplus food needs an EcoBite subscription: RM1 a month or RM10 a year. Browsing stays free.',
+                `Reserving surplus food needs an EcoBite subscription: ${rm(1)} a month or ${rm(10)} a year. Browsing stays free.`,
                 [
                     { text: 'Not now', style: 'cancel' },
                     ...(onOpenPlan ? [{ text: 'See plans', onPress: onOpenPlan }] : []),
@@ -270,7 +258,7 @@ export default function SurplusFeedScreen({
             coveredAmount = Number(cov?.amount ?? 0);
         }
         if (coveredAmount > 0) {
-            Alert.alert('Covered by Pay Forward 💚', `This meal (RM${coveredAmount.toFixed(2)}) is paid for by Pay Forward donations. Pay RM0 at the counter.`);
+            Alert.alert('Covered by Pay Forward 💚', `This meal (${rm(coveredAmount)}) is paid for by Pay Forward donations. Pay ${rm(0)} at the counter.`);
         }
 
         setReservingId(null);
@@ -397,11 +385,11 @@ export default function SurplusFeedScreen({
                     }
                     ListHeaderComponent={
                         <View>
-                            {suspended || waitingUntil ? (
+                            {block && block.kind !== 'debt' ? (
                                 <Notice
-                                    icon={suspended ? 'ban-outline' : 'time-outline'} tone="danger" onPress={onOpenPasses}
-                                    title={waitingUntil ? `You can reserve again on ${when(waitingUntil)}` : 'Your account is suspended'}
-                                    text={waitingUntil
+                                    icon={block.kind === 'suspended' ? 'ban-outline' : 'time-outline'} tone="danger" onPress={onOpenPasses}
+                                    title={block.title}
+                                    text={block.kind === 'waiting'
                                         ? 'You missed a Tapau Buddy handover. Tap to see why in the Pass tab.'
                                         : "You can't reserve food. Tap to send an appeal in the Pass tab."}
                                 />
@@ -425,7 +413,7 @@ export default function SurplusFeedScreen({
                                 <Notice
                                     icon="lock-closed-outline" onPress={onOpenPlan}
                                     title="Subscribe to reserve food"
-                                    text="RM1/month or RM10/year. Tap to see plans."
+                                    text={`${rm(1)}/month or ${rm(10)}/year. Tap to see plans.`}
                                 />
                             ) : null}
                             <TapauFeedCards
@@ -433,7 +421,7 @@ export default function SurplusFeedScreen({
                                 waiting={tapauWaiting}
                                 debt={tapauDebt}
                                 onOpenPasses={onOpenPasses}
-                                onBlocked={blocked ? explainBlocked : undefined}
+                                onBlocked={block ? explainBlocked : undefined}
                                 studentId={profile?.id ?? null}
                                 canReserve={canReserve}
                                 onOpenPlan={onOpenPlan}
@@ -467,7 +455,7 @@ export default function SurplusFeedScreen({
                             listing={item}
                             conflicts={allergenConflicts(item, profile)}
                             reserving={reservingId === item.id}
-                            unavailable={blocked}
+                            unavailable={!!block}
                             onReserve={() => confirmReserve(item)}
                         />
                     )}
@@ -480,6 +468,11 @@ export default function SurplusFeedScreen({
                 onTapau={onOfferTapau && passReservationId ? () => {
                     setPass(null);
                     onOfferTapau(passReservationId);
+                } : undefined}
+                tapauBlock={block}
+                onOpenPasses={onOpenPasses ? () => {
+                    setPass(null);
+                    onOpenPasses();
                 } : undefined}
             />
             <AllergenWarningModal

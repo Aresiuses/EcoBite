@@ -1,4 +1,5 @@
 import { Alert, Linking } from 'react-native';
+import { rm } from '../../lib/money';
 import { FeedListing, StudentProfile } from './types';
 import { findAllergenConflicts } from '../food-safety';
 
@@ -28,7 +29,7 @@ export function formatDeadline(expiresAt: string): string {
 }
 
 export function formatPrice(price: number): string {
-    return price <= 0 ? 'FREE' : `RM ${price.toFixed(2)}`;
+    return price <= 0 ? 'FREE' : rm(price);
 }
 
 /** Allergens in the listing that the student said they are allergic to (case-insensitive). */

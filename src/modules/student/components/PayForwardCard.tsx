@@ -1,5 +1,6 @@
 // v1.2: always-visible Pay Forward card on the Feed -> Plan > Pay Forward
 import React from 'react';
+import { rm } from '../../../lib/money';
 import { Pressable, Text } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { PayForwardStatus } from '../../membership/types';
@@ -16,8 +17,8 @@ export default function PayForwardCard({ status, onPress }: { status: PayForward
                 />
                 <Text style={t.body}>
                     {status.is_promo_day
-                        ? `Paid meals you reserve today are covered by donations while the pool lasts (RM${status.balance.toFixed(2)} left). Tap to add more.`
-                        : `RM${status.balance.toFixed(2)} in the pool for ${formatPayForwardDay(status.promo_date)}. Tap to donate a meal for another student.`}
+                        ? `Paid meals you reserve today are covered by donations while the pool lasts (${rm(status.balance)} left). Tap to add more.`
+                        : `${rm(status.balance)} in the pool for ${formatPayForwardDay(status.promo_date)}. Tap to donate a meal for another student.`}
                 </Text>
             </Card>
         </Pressable>
