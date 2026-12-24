@@ -149,7 +149,7 @@ export default function ActiveListingsScreen() {
     function confirmCloseListing(item: ListingWithReservations) {
         const warningMsg =
             item.pendingPortions > 0
-                ? `There are still ${item.pendingPortions} reserved portion(s) waiting for student pickup. Closing this listing will stop new reservations while letting existing students collect.`
+                ? `There ${item.pendingPortions === 1 ? 'is still 1 reserved portion' : `are still ${item.pendingPortions} reserved portions`} waiting for student pickup. Closing this listing will stop new reservations while letting existing students collect.`
                 : 'Close this listing now? Remaining unreserved portions will be marked as ended.';
 
         Alert.alert('Close Surplus Listing?', warningMsg, [
