@@ -1,23 +1,23 @@
 // v1.2 Admin "Finance" tab: subscription prices + festival discounts, refund review,
 // Pay Forward Day and stall payouts. All writes go through admin-only RPCs / RLS.
 import React, { useCallback, useEffect, useState } from 'react';
-import {
-    View, Text, ScrollView, TouchableOpacity, StyleSheet, Alert, RefreshControl, TextInput,
-    Switch, Modal, ActivityIndicator,
-} from 'react-native';
-import { Ionicons } from '@expo/vector-icons';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { supabase } from '../../../lib/supabase';
+import {
+    AdminScroll, Button, C, Card, CardLabel, CaseCard, Checkbox, Chip, ChipRow, Columns, Fact, Field, LoadFailed, LoadingCards, Notice, NothingHere,
+    Quote, S, Section, Segments, Sheet, StatRow, SwitchRow, Table, Tag, TagRow, t, useWide,
+} from '../../../ui';
 import { usePayForwardStatus, usePlanPrices } from '../hooks/useMembership';
 import { FestivalPromotion, FinanceSummary, PayoutRow, PlanId, RefundRequestRow } from '../types';
-import { COLORS, formatDate, formatPlainDate, malaysiaToday, payForwardDateChoices, rm } from '../utils';
+import { formatDate, formatPlainDate, malaysiaToday, payForwardDateChoices, rm } from '../utils';
 
-type Section = 'pricing' | 'refunds' | 'payforward';
+type FinanceView = 'pricing' | 'refunds' | 'payforward';
 
 const FESTIVAL_PRESETS = ['Chinese New Year', 'Hari Raya Aidilfitri', 'Hari Raya Haji', 'Deepavali', 'Christmas', 'Merdeka'];
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 
-export default function AdminFinanceScreen() {
-    const [section, setSection] = useState<Section>('pricing');
+export default function AdminFinanceScreen({ start = 'pricing', onDecided }: { start?: FinanceView; onDecided?: () => void }) {
+    const [section, setSection] = useState<FinanceView>(start);
     const [key, setKey] = useState(0);
     const [summary, setSummary] = useState<FinanceSummary | null>(null);
     const [refreshing, setRefreshing] = useState(false);
@@ -41,62 +41,49 @@ export default function AdminFinanceScreen() {
         setKey((k) => k + 1);
     }
 
-    return (
-        <ScrollView
-            style={styles.container}
-            contentContainerStyle={styles.content}
-            keyboardShouldPersistTaps="handled"
-            refreshControl={
-                <RefreshControl
-                    refreshing={refreshing}
-                    onRefresh={() => {
-                        setRefreshing(true);
-                        setKey((k) => k + 1);
-                        setTimeout(() => setRefreshing(false), 600);
-                    }}
+    const figures = summary ? (
+        <Section title="Subscriptions">
+            <Card style={{ paddingVertical: S.sm }}>
+                <StatRow label="Active members" value={String(summary.active_subscribers)} />
+                <StatRow label="This month" value={rm(summary.subscription_revenue_month)} />
+                <StatRow label="All time" value={rm(summary.subscription_revenue_total)} />
+                <StatRow label="Refunded" value={rm(summary.refunded_total)} last />
+            </Card>
+            <Card>
+                <SwitchRow
+                    label="Require subscription to reserve" hint="Turn off to let every student reserve (e.g. for a demo)."
+                    value={summary.require_subscription} onChange={toggleRequire}
                 />
-            }
+            </Card>
+        </Section>
+    ) : null;
+
+    return (
+        <AdminScroll
+            refreshing={refreshing}
+            onRefresh={() => {
+                setRefreshing(true);
+                setKey((k) => k + 1);
+                setTimeout(() => setRefreshing(false), 600);
+            }}
         >
-            <Text style={styles.demo}>Demo payments: figures are test data, no real money moves.</Text>
-
-            {summary && (
-                <>
-                    <View style={styles.stats}>
-                        <Stat label="Active members" value={String(summary.active_subscribers)} />
-                        <Stat label="This month" value={rm(summary.subscription_revenue_month)} />
-                        <Stat label="All time" value={rm(summary.subscription_revenue_total)} />
-                        <Stat label="Refunded" value={rm(summary.refunded_total)} />
-                    </View>
-                    <View style={styles.switchRow}>
-                        <View style={{ flex: 1 }}>
-                            <Text style={styles.switchTitle}>Require subscription to reserve</Text>
-                            <Text style={styles.switchSub}>Turn off to let every student reserve (e.g. for a demo).</Text>
-                        </View>
-                        <Switch
-                            value={summary.require_subscription}
-                            onValueChange={toggleRequire}
-                            trackColor={{ true: COLORS.green, false: COLORS.border }}
-                        />
-                    </View>
-                </>
-            )}
-
-            <View style={styles.segment}>
-                {([
-                    ['pricing', 'Pricing'],
-                    ['refunds', `Refunds${summary?.pending_refunds ? ` (${summary.pending_refunds})` : ''}`],
-                    ['payforward', 'Pay Forward'],
-                ] as [Section, string][]).map(([k, label]) => (
-                    <TouchableOpacity key={k} style={[styles.segBtn, section === k && styles.segBtnOn]} onPress={() => setSection(k)}>
-                        <Text style={[styles.segText, section === k && styles.segTextOn]}>{label}</Text>
-                    </TouchableOpacity>
-                ))}
-            </View>
-
-            {section === 'pricing' && <PricingSection refreshKey={key} />}
-            {section === 'refunds' && <RefundsSection refreshKey={key} onChanged={() => setKey((k) => k + 1)} />}
-            {section === 'payforward' && <PayForwardSection refreshKey={key} />}
-        </ScrollView>
+            <Notice icon="flask-outline" tone="warning" title="Demo payments: figures are test data, no real money moves." />
+            <Columns side={figures} sideWidth={320}>
+                <View style={{ marginBottom: S.xl }}>
+                    <Segments<FinanceView>
+                        items={[
+                            { key: 'pricing', label: 'Pricing' },
+                            { key: 'refunds', label: `Refunds${summary?.pending_refunds ? ` (${summary.pending_refunds})` : ''}` },
+                            { key: 'payforward', label: 'Pay Forward' },
+                        ]}
+                        value={section} onChange={setSection}
+                    />
+                </View>
+                {section === 'pricing' && <PricingSection refreshKey={key} />}
+                {section === 'refunds' && <RefundsSection refreshKey={key} onChanged={() => { setKey((k) => k + 1); onDecided?.(); }} />}
+                {section === 'payforward' && <PayForwardSection refreshKey={key} />}
+            </Columns>
+        </AdminScroll>
     );
 }
 
@@ -104,15 +91,18 @@ export default function AdminFinanceScreen() {
 // Pricing: base prices + festival discounts
 // ---------------------------------------------------------------------------------------------
 function PricingSection({ refreshKey }: { refreshKey: number }) {
+    const wide = useWide();
     const [localKey, setLocalKey] = useState(0);
     const { prices } = usePlanPrices(refreshKey + localKey);
     const [draft, setDraft] = useState<Record<string, string>>({});
     const [promos, setPromos] = useState<FestivalPromotion[]>([]);
+    const [promosFailed, setPromosFailed] = useState<string | null>(null);
     const [form, setForm] = useState({ name: '', starts: malaysiaToday(), ends: malaysiaToday(), percent: '20', monthly: true, annual: true });
     const [saving, setSaving] = useState(false);
 
     const loadPromos = useCallback(async () => {
         const { data, error } = await supabase.from('festival_promotions').select('*').order('starts_on', { ascending: false });
+        setPromosFailed(error?.message ?? null);
         if (error) return console.warn('[finance] promos failed:', error.message);
         setPromos((data ?? []) as FestivalPromotion[]);
     }, []);
@@ -171,93 +161,75 @@ function PricingSection({ refreshKey }: { refreshKey: number }) {
 
     return (
         <View>
-            <Text style={styles.section}>Subscription prices</Text>
-            {prices.map((p) => (
-                <View key={p.plan} style={styles.card}>
-                    <View style={styles.rowBetween}>
-                        <Text style={styles.cardTitle}>{p.label}</Text>
-                        <Text style={styles.cardValue}>
-                            {rm(p.base_price)}
-                            {p.discount_percent > 0 ? `  →  ${rm(p.price)} now (${p.promo_name})` : ''}
-                        </Text>
-                    </View>
-                    <View style={styles.inlineRow}>
-                        <TextInput
-                            style={[styles.input, { flex: 1 }]}
-                            keyboardType="decimal-pad"
-                            placeholder={`New base price (now ${Number(p.base_price).toFixed(2)})`}
-                            value={draft[p.plan] ?? ''}
-                            onChangeText={(t) => setDraft((d) => ({ ...d, [p.plan]: t }))}
-                        />
-                        <TouchableOpacity style={[styles.smallBtn, !draft[p.plan] && { opacity: 0.5 }]} disabled={!draft[p.plan]} onPress={() => savePrice(p.plan)}>
-                            <Text style={styles.smallBtnText}>Save</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-            ))}
-
-            <Text style={styles.section}>Festival discounts</Text>
-            <View style={styles.card}>
-                <Text style={styles.label}>Festival</Text>
-                <View style={styles.chips}>
-                    {FESTIVAL_PRESETS.map((n) => (
-                        <TouchableOpacity key={n} style={[styles.chip, form.name === n && styles.chipOn]} onPress={() => setForm((f) => ({ ...f, name: n }))}>
-                            <Text style={[styles.chipText, form.name === n && styles.chipTextOn]}>{n}</Text>
-                        </TouchableOpacity>
+            <Section title="Subscription prices">
+                <View style={wide ? styles.pair : { gap: S.md }}>
+                    {prices.map((p) => (
+                        <Card key={p.plan} style={[{ marginBottom: 0, gap: S.md }, wide && { flex: 1 }]}>
+                            <View>
+                                <Text style={t.strong}>{p.label}</Text>
+                                <Text style={t.price}>{rm(p.base_price)}</Text>
+                                {p.discount_percent > 0 ? <Text style={t.body}>{rm(p.price)} now ({p.promo_name})</Text> : null}
+                            </View>
+                            <Field
+                                label="New base price" keyboardType="decimal-pad" placeholder={`Now ${Number(p.base_price).toFixed(2)}`}
+                                value={draft[p.plan] ?? ''} onChangeText={(v) => setDraft((d) => ({ ...d, [p.plan]: v }))}
+                            />
+                            <Button label="Save" disabled={!draft[p.plan]} onPress={() => savePrice(p.plan)} />
+                        </Card>
                     ))}
                 </View>
-                <TextInput style={styles.input} placeholder="Or type a name" value={form.name} onChangeText={(t) => setForm((f) => ({ ...f, name: t }))} />
-                <View style={styles.inlineRow}>
-                    <View style={{ flex: 1 }}>
-                        <Text style={styles.label}>Starts (YYYY-MM-DD)</Text>
-                        <TextInput style={styles.input} value={form.starts} onChangeText={(t) => setForm((f) => ({ ...f, starts: t }))} autoCapitalize="none" />
-                    </View>
-                    <View style={{ flex: 1 }}>
-                        <Text style={styles.label}>Ends (YYYY-MM-DD)</Text>
-                        <TextInput style={styles.input} value={form.ends} onChangeText={(t) => setForm((f) => ({ ...f, ends: t }))} autoCapitalize="none" />
-                    </View>
-                </View>
-                <View style={styles.inlineRow}>
-                    <View style={{ flex: 1 }}>
-                        <Text style={styles.label}>Discount %</Text>
-                        <TextInput style={styles.input} keyboardType="number-pad" value={form.percent} onChangeText={(t) => setForm((f) => ({ ...f, percent: t }))} />
-                    </View>
-                    <View style={{ flex: 1, justifyContent: 'flex-end', gap: 6 }}>
-                        <TouchableOpacity style={styles.checkRow} onPress={() => setForm((f) => ({ ...f, monthly: !f.monthly }))}>
-                            <Ionicons name={form.monthly ? 'checkbox' : 'square-outline'} size={18} color={COLORS.green} />
-                            <Text style={styles.checkText}>Monthly</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity style={styles.checkRow} onPress={() => setForm((f) => ({ ...f, annual: !f.annual }))}>
-                            <Ionicons name={form.annual ? 'checkbox' : 'square-outline'} size={18} color={COLORS.green} />
-                            <Text style={styles.checkText}>Annual</Text>
-                        </TouchableOpacity>
-                    </View>
-                </View>
-                <TouchableOpacity style={styles.primaryBtn} onPress={addPromo} disabled={saving}>
-                    <Text style={styles.primaryBtnText}>{saving ? 'Adding…' : '+ Add festival discount'}</Text>
-                </TouchableOpacity>
-                <Text style={styles.hint}>If two promotions overlap, students get the bigger discount.</Text>
-            </View>
+            </Section>
 
-            {promos.map((p) => {
-                const live = p.is_active && today >= p.starts_on && today <= p.ends_on;
-                return (
-                    <View key={p.id} style={[styles.card, live && { borderColor: COLORS.pink }]}>
-                        <View style={styles.rowBetween}>
-                            <View style={{ flex: 1 }}>
-                                <Text style={styles.cardTitle}>{p.name} · {p.discount_percent}% off{live ? '  🟢 live' : ''}</Text>
-                                <Text style={styles.meta}>
-                                    {formatPlainDate(p.starts_on)} – {formatPlainDate(p.ends_on)} · {p.applies_to.join(' & ')}
-                                </Text>
-                            </View>
-                            <Switch value={p.is_active} onValueChange={(v) => togglePromo(p, v)} trackColor={{ true: COLORS.green, false: COLORS.border }} />
-                        </View>
-                        <TouchableOpacity onPress={() => deletePromo(p)}>
-                            <Text style={styles.deleteText}>Delete</Text>
-                        </TouchableOpacity>
+            <Section title="Festival discounts" count={promosFailed ? undefined : promos.length}>
+                {promosFailed ? <LoadFailed what="the discounts" error={promosFailed} /> : promos.length === 0 ? <NothingHere>No festival discounts yet.</NothingHere> : (
+                    <Card style={{ paddingVertical: S.xs, marginBottom: 0 }}>
+                        {promos.map((p, i) => {
+                            const live = p.is_active && today >= p.starts_on && today <= p.ends_on;
+                            return (
+                                <View key={p.id} style={[styles.promo, wide && styles.promoWide, i > 0 && styles.line]}>
+                                    <View style={wide && { flex: 1 }}>
+                                        <TagRow style={{ alignItems: 'center' }}>
+                                            <Text style={t.strong}>{p.name}, {p.discount_percent}% off</Text>
+                                            {live ? <Tag tone="good" label="Live" /> : null}
+                                        </TagRow>
+                                        <Text style={t.body}>{formatPlainDate(p.starts_on)} – {formatPlainDate(p.ends_on)}</Text>
+                                        <Text style={[t.small, { color: C.inkSoft }]}>For {p.applies_to.join(' & ')}</Text>
+                                    </View>
+                                    <View style={styles.promoActions}>
+                                        <View style={{ width: 88 }}><SwitchRow label={p.is_active ? 'On' : 'Off'} value={p.is_active} onChange={(v) => togglePromo(p, v)} /></View>
+                                        <Button kind="quietDanger" icon="trash-outline" label="Delete" onPress={() => deletePromo(p)} />
+                                    </View>
+                                </View>
+                            );
+                        })}
+                    </Card>
+                )}
+            </Section>
+
+            <Section title="Add a festival discount">
+                <Card style={{ gap: S.lg }}>
+                    <View style={{ gap: S.sm }}>
+                        <Text style={t.strong}>Festival</Text>
+                        <ChipRow>
+                            {FESTIVAL_PRESETS.map((n) => <Chip key={n} label={n} active={form.name === n} onPress={() => setForm((f) => ({ ...f, name: n }))} />)}
+                        </ChipRow>
+                        <Field accessibilityLabel="Festival name" placeholder="Or type a name" value={form.name} onChangeText={(v) => setForm((f) => ({ ...f, name: v }))} />
                     </View>
-                );
-            })}
+                    <View style={styles.pair}>
+                        <View style={{ flex: 1 }}><Field label="Starts" hint="YYYY-MM-DD" value={form.starts} onChangeText={(v) => setForm((f) => ({ ...f, starts: v }))} autoCapitalize="none" /></View>
+                        <View style={{ flex: 1 }}><Field label="Ends" hint="YYYY-MM-DD" value={form.ends} onChangeText={(v) => setForm((f) => ({ ...f, ends: v }))} autoCapitalize="none" /></View>
+                    </View>
+                    <View style={styles.pair}>
+                        <View style={{ flex: 1 }}><Field label="Discount %" keyboardType="number-pad" value={form.percent} onChangeText={(v) => setForm((f) => ({ ...f, percent: v }))} /></View>
+                        <View style={{ flex: 1 }}>
+                            <Checkbox label="Monthly" on={form.monthly} onPress={() => setForm((f) => ({ ...f, monthly: !f.monthly }))} />
+                            <Checkbox label="Annual" on={form.annual} onPress={() => setForm((f) => ({ ...f, annual: !f.annual }))} />
+                        </View>
+                    </View>
+                    <Button icon="add" label="Add festival discount" loading={saving} onPress={addPromo} />
+                    <Text style={[t.small, { color: C.inkSoft }]}>If two promotions overlap, students get the bigger discount.</Text>
+                </Card>
+            </Section>
         </View>
     );
 }
@@ -268,6 +240,7 @@ function PricingSection({ refreshKey }: { refreshKey: number }) {
 function RefundsSection({ refreshKey, onChanged }: { refreshKey: number; onChanged: () => void }) {
     const [rows, setRows] = useState<RefundRequestRow[]>([]);
     const [loading, setLoading] = useState(true);
+    const [failed, setFailed] = useState<string | null>(null);
     const [target, setTarget] = useState<{ row: RefundRequestRow; decision: 'approved' | 'denied' } | null>(null);
     const [note, setNote] = useState('');
     const [busy, setBusy] = useState(false);
@@ -275,6 +248,7 @@ function RefundsSection({ refreshKey, onChanged }: { refreshKey: number; onChang
     const load = useCallback(async () => {
         const { data, error } = await supabase.rpc('admin_list_refunds');
         if (error) Alert.alert('Could not load refunds', error.message);
+        setFailed(error?.message ?? null);
         setRows(((data ?? []) as RefundRequestRow[]).map((r) => ({ ...r, amount: Number(r.amount), claimed_now: Number(r.claimed_now) })));
         setLoading(false);
     }, []);
@@ -297,68 +271,81 @@ function RefundsSection({ refreshKey, onChanged }: { refreshKey: number; onChang
         onChanged();
     }
 
-    if (loading) return <ActivityIndicator style={{ marginTop: 20 }} color={COLORS.green} />;
+    if (loading) return <LoadingCards count={2} />;
+
+    const pending = rows.filter((r) => r.status === 'pending');
+    const decided = rows.filter((r) => r.status !== 'pending');
+    const name = (r: RefundRequestRow) => r.student_name || r.student_email || 'Student';
+    const meals = (r: RefundRequestRow) => `${r.claimed_now} meal${r.claimed_now === 1 ? '' : 's'} collected in this period`;
 
     return (
         <View>
-            {rows.length === 0 && <Text style={styles.empty}>No refund requests yet.</Text>}
-            {rows.map((r) => (
-                <View key={r.id} style={styles.card}>
-                    <View style={styles.rowBetween}>
-                        <Text style={styles.cardTitle}>{r.student_name || r.student_email || 'Student'}</Text>
-                        <Text style={[styles.badge, r.status === 'pending' ? styles.badgePending : r.status === 'approved' ? styles.badgeOk : styles.badgeNo]}>
-                            {r.status}
-                        </Text>
-                    </View>
-                    <Text style={styles.meta}>
-                        {r.plan} · {rm(r.amount)} · {formatDate(r.starts_at)} – {formatDate(r.ends_at)}
-                    </Text>
-                    <Text style={[styles.meta, { color: r.claimed_now > 0 ? COLORS.red : COLORS.greenDark, fontWeight: '700' }]}>
-                        {r.claimed_now} meal{r.claimed_now === 1 ? '' : 's'} collected in this period
-                        {r.claimed_now > 0 ? ' · not eligible' : ' · eligible'}
-                    </Text>
-                    {!!r.reason && <Text style={styles.reason}>"{r.reason}"</Text>}
-                    {!!r.admin_note && <Text style={styles.meta}>Note: {r.admin_note}</Text>}
-                    {r.status === 'pending' && (
-                        <View style={styles.inlineRow}>
-                            <TouchableOpacity style={[styles.decBtn, { backgroundColor: COLORS.green }]} onPress={() => setTarget({ row: r, decision: 'approved' })}>
-                                <Text style={styles.decText}>Approve</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity style={[styles.decBtn, { backgroundColor: '#f1f5f9' }]} onPress={() => setTarget({ row: r, decision: 'denied' })}>
-                                <Text style={[styles.decText, { color: '#334155' }]}>Deny</Text>
-                            </TouchableOpacity>
-                        </View>
-                    )}
-                </View>
-            ))}
+            <Section title="Waiting for a decision" count={failed ? undefined : pending.length}>
+                {failed ? <LoadFailed what="the refunds" error={failed} />
+                    : rows.length === 0 ? <NothingHere>No refund requests yet.</NothingHere>
+                        : pending.length === 0 ? <NothingHere>No refund requests are waiting.</NothingHere> : null}
+                {pending.map((r) => (
+                    <CaseCard
+                        key={r.id} title={name(r)} tight
+                        decision={(
+                            <>
+                                <Text style={t.price}>{rm(r.amount)}</Text>
+                                <TagRow style={{ marginBottom: S.sm }}><Tag tone={r.claimed_now > 0 ? 'danger' : 'good'} label={r.claimed_now > 0 ? 'Not eligible' : 'Eligible'} /></TagRow>
+                                <Button icon="checkmark" label="Approve" onPress={() => setTarget({ row: r, decision: 'approved' })} />
+                                <Button kind="outlineDanger" icon="close" label="Deny" onPress={() => setTarget({ row: r, decision: 'denied' })} />
+                            </>
+                        )}
+                    >
+                        {r.student_name && r.student_email ? <Fact label="Email">{r.student_email}</Fact> : null}
+                        <Fact label="Plan">{r.plan === 'annual' ? 'Annual' : 'Monthly'}</Fact>
+                        <Fact label="Period">{formatDate(r.starts_at)} – {formatDate(r.ends_at)}</Fact>
+                        <Fact label="Asked on">{formatDate(r.created_at)}</Fact>
+                        <Fact label="Used"><Text style={t.strong}>{meals(r)}</Text></Fact>
+                        {!!r.reason && <Quote from="The student's reason">"{r.reason}"</Quote>}
+                        {!!r.admin_note && <Text style={[t.body, { marginTop: S.sm }]}>Note: {r.admin_note}</Text>}
+                    </CaseCard>
+                ))}
+            </Section>
 
-            <Modal visible={!!target} transparent animationType="fade" onRequestClose={() => setTarget(null)}>
-                <View style={styles.backdrop}>
-                    <View style={styles.modal}>
-                        <Text style={styles.modalTitle}>{target?.decision === 'approved' ? 'Approve refund' : 'Deny refund'}</Text>
-                        <Text style={styles.meta}>{target ? `${rm(target.row.amount)} to ${target.row.student_email ?? 'student'}` : ''}</Text>
-                        <TextInput
-                            style={[styles.input, { minHeight: 70, textAlignVertical: 'top', marginTop: 10 }]}
-                            placeholder="Note to the student (optional)"
-                            value={note}
-                            onChangeText={setNote}
-                            multiline
-                        />
-                        <View style={styles.inlineRow}>
-                            <TouchableOpacity style={[styles.decBtn, { backgroundColor: '#f1f5f9' }]} onPress={() => setTarget(null)} disabled={busy}>
-                                <Text style={[styles.decText, { color: '#334155' }]}>Cancel</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                                style={[styles.decBtn, { backgroundColor: target?.decision === 'approved' ? COLORS.green : COLORS.red }]}
-                                onPress={decide}
-                                disabled={busy}
-                            >
-                                {busy ? <ActivityIndicator color="#fff" /> : <Text style={styles.decText}>Confirm</Text>}
-                            </TouchableOpacity>
-                        </View>
+            {decided.length > 0 ? (
+                <Section title="Already decided" count={decided.length}>
+                    <Table
+                        columns={[{ label: 'Student', flex: 4 }, { label: 'Refund', flex: 4 }, { label: 'Reason and note', flex: 5 }, { label: 'Decision', width: 92 }]}
+                        rows={decided.map((r) => ({
+                            key: r.id,
+                            cells: [
+                                <Text style={t.strong}>{name(r)}</Text>,
+                                <View>
+                                    <Text style={t.body}>{rm(r.amount)}, {r.plan}</Text>
+                                    <Text style={[t.small, { color: C.inkSoft }]}>{formatDate(r.starts_at)} – {formatDate(r.ends_at)}</Text>
+                                    <Text style={[t.small, { color: C.inkSoft }]}>{meals(r)}, {r.claimed_now > 0 ? 'not eligible' : 'eligible'}</Text>
+                                </View>,
+                                r.reason || r.admin_note ? (
+                                    <View>
+                                        {!!r.reason && <Text style={t.body}>"{r.reason}"</Text>}
+                                        {!!r.admin_note && <Text style={[t.small, { color: C.inkSoft }]}>Note: {r.admin_note}</Text>}
+                                    </View>
+                                ) : null,
+                                <TagRow><Tag tone={r.status === 'approved' ? 'good' : 'danger'} label={r.status === 'approved' ? 'Approved' : 'Denied'} /></TagRow>,
+                            ],
+                        }))}
+                    />
+                </Section>
+            ) : null}
+
+            <Sheet visible={!!target} onClose={() => setTarget(null)}>
+                <View style={{ gap: S.lg }}>
+                    <View>
+                        <Text style={t.title} accessibilityRole="header">{target?.decision === 'approved' ? 'Approve refund' : 'Deny refund'}</Text>
+                        <Text style={t.body}>{target ? `${rm(target.row.amount)} to ${target.row.student_email ?? 'student'}` : ''}</Text>
+                    </View>
+                    <Field label="Note to the student (optional)" value={note} onChangeText={setNote} multiline />
+                    <View style={{ gap: S.sm }}>
+                        <Button kind={target?.decision === 'approved' ? 'main' : 'danger'} label="Confirm" loading={busy} onPress={decide} />
+                        <Button kind="outline" label="Cancel" disabled={busy} onPress={() => setTarget(null)} />
                     </View>
                 </View>
-            </Modal>
+            </Sheet>
         </View>
     );
 }
@@ -370,6 +357,8 @@ function PayForwardSection({ refreshKey }: { refreshKey: number }) {
     const [localKey, setLocalKey] = useState(0);
     const { status } = usePayForwardStatus(refreshKey + localKey);
     const [payouts, setPayouts] = useState<PayoutRow[]>([]);
+    const [failed, setFailed] = useState<string | null>(null);
+    const [donationsFailed, setDonationsFailed] = useState<string | null>(null);
     const [donations, setDonations] = useState<{ id: string; amount: number; message: string | null; is_anonymous: boolean; created_at: string }[]>([]);
 
     const load = useCallback(async () => {
@@ -378,6 +367,8 @@ function PayForwardSection({ refreshKey }: { refreshKey: number }) {
             supabase.from('payforward_donations').select('id, amount, message, is_anonymous, created_at').order('created_at', { ascending: false }).limit(15),
         ]);
         if (p.error) console.warn('[finance] payouts failed:', p.error.message);
+        setFailed(p.error?.message ?? null);
+        setDonationsFailed(d.error?.message ?? null);
         setPayouts(((p.data ?? []) as PayoutRow[]).map((r) => ({ ...r, owed: Number(r.owed), meals: Number(r.meals) })));
         setDonations(((d.data ?? []) as any[]).map((r) => ({ ...r, amount: Number(r.amount) })));
     }, []);
@@ -409,127 +400,74 @@ function PayForwardSection({ refreshKey }: { refreshKey: number }) {
 
     return (
         <View>
-            <View style={[styles.card, { backgroundColor: COLORS.pinkLight, borderColor: '#fbcfe8' }]}>
-                <Text style={styles.cardTitle}>Pool balance: {rm(status?.balance)}</Text>
-                <Text style={styles.meta}>
-                    Donated this month {rm(status?.donated_this_month)} · {status?.meals_covered_this_month ?? 0} meals covered
-                </Text>
-            </View>
-
-            <Text style={styles.section}>Pay Forward Day this month</Text>
-            <View style={styles.card}>
-                <Text style={styles.cardTitle}>
-                    {status ? formatPlainDate(status.promo_date) : '—'}
-                    {status?.is_override ? '  (changed by admin)' : '  (default: last day)'}
-                </Text>
-                <Text style={styles.hint}>
-                    You can move it to another day in the last 7 days of this month. Next month goes back to the last day automatically.
-                </Text>
-                <View style={styles.chips}>
-                    {choices.map((d) => {
-                        const on = status?.promo_date === d;
-                        return (
-                            <TouchableOpacity key={d} style={[styles.chip, on && styles.chipOn]} onPress={() => setDate(d)}>
-                                <Text style={[styles.chipText, on && styles.chipTextOn]}>{formatPlainDate(d)}</Text>
-                            </TouchableOpacity>
-                        );
-                    })}
-                </View>
-                {choices.length === 0 && <Text style={styles.meta}>The last week of this month has already passed.</Text>}
-                {status?.is_override && (
-                    <TouchableOpacity onPress={() => setDate(null)}>
-                        <Text style={styles.linkText}>Reset to default (last day of the month)</Text>
-                    </TouchableOpacity>
+            <Section title="Owed to stalls" count={failed ? undefined : payouts.length}>
+                {failed ? <LoadFailed what="what is owed" error={failed} /> : payouts.length === 0 ? <NothingHere>Nothing owed right now.</NothingHere> : (
+                    <Table
+                        columns={[{ label: 'Stall', flex: 4 }, { label: 'Pay Forward', flex: 4 }, { label: 'Owed', flex: 2 }, { label: '', width: 132, end: true }]}
+                        rows={payouts.map((p) => ({
+                            key: p.vendor_id,
+                            cells: [
+                                <Text style={t.strong}>{p.stall_name ?? 'Stall'}</Text>,
+                                <Text style={t.body}>{p.meals} meal{p.meals === 1 ? '' : 's'} collected under Pay Forward</Text>,
+                                <Text style={t.button}>{rm(p.owed)}</Text>,
+                                <Button label="Mark paid" onPress={() => settle(p)} />,
+                            ],
+                        }))}
+                    />
                 )}
-            </View>
+            </Section>
 
-            <Text style={styles.section}>Owed to stalls</Text>
-            {payouts.length === 0 && <Text style={styles.empty}>Nothing owed right now.</Text>}
-            {payouts.map((p) => (
-                <View key={p.vendor_id} style={[styles.card, styles.rowBetween]}>
-                    <View style={{ flex: 1 }}>
-                        <Text style={styles.cardTitle}>{p.stall_name ?? 'Stall'}</Text>
-                        <Text style={styles.meta}>{p.meals} meal{p.meals === 1 ? '' : 's'} collected under Pay Forward</Text>
-                    </View>
-                    <Text style={styles.cardValue}>{rm(p.owed)}</Text>
-                    <TouchableOpacity style={styles.smallBtn} onPress={() => settle(p)}>
-                        <Text style={styles.smallBtnText}>Paid</Text>
-                    </TouchableOpacity>
-                </View>
-            ))}
+            <Card>
+                <CardLabel icon="heart-outline" label="Pay Forward pool" />
+                <StatRow label="Pool balance" value={rm(status?.balance)} />
+                <StatRow label="Donated this month" value={rm(status?.donated_this_month)} />
+                <StatRow label="Meals covered this month" value={String(status?.meals_covered_this_month ?? 0)} last />
+            </Card>
 
-            <Text style={styles.section}>Recent donations</Text>
-            {donations.length === 0 && <Text style={styles.empty}>No donations yet.</Text>}
-            {donations.map((d) => (
-                <View key={d.id} style={[styles.card, styles.rowBetween]}>
-                    <View style={{ flex: 1 }}>
-                        <Text style={styles.cardTitle}>{rm(d.amount)}{d.is_anonymous ? ' · anonymous' : ''}</Text>
-                        {!!d.message && <Text style={styles.meta}>"{d.message}"</Text>}
-                    </View>
-                    <Text style={styles.meta}>{formatDate(d.created_at)}</Text>
-                </View>
-            ))}
-        </View>
-    );
-}
+            <Section title="Pay Forward Day this month" style={{ marginTop: S.md }}>
+                <Card style={{ gap: S.md }}>
+                    <TagRow style={{ alignItems: 'center' }}>
+                        <Text style={t.price}>{status ? formatPlainDate(status.promo_date) : '—'}</Text>
+                        <Tag label={status?.is_override ? 'Changed by admin' : 'Default: last day'} />
+                    </TagRow>
+                    <Text style={t.body}>
+                        You can move it to another day in the last 7 days of this month. Next month goes back to the last day automatically.
+                    </Text>
+                    {choices.length > 0
+                        ? <ChipRow>{choices.map((d) => <Chip key={d} label={formatPlainDate(d)} active={status?.promo_date === d} onPress={() => setDate(d)} />)}</ChipRow>
+                        : <Text style={t.body}>The last week of this month has already passed.</Text>}
+                    {status?.is_override ? <Button kind="quiet" style={{ alignSelf: 'flex-start' }} label="Reset to default (last day of the month)" onPress={() => setDate(null)} /> : null}
+                </Card>
+            </Section>
 
-function Stat({ label, value }: { label: string; value: string }) {
-    return (
-        <View style={styles.stat}>
-            <Text style={styles.statValue}>{value}</Text>
-            <Text style={styles.statLabel}>{label}</Text>
+            <Section title="Recent donations">
+                {donationsFailed ? <LoadFailed what="the donations" error={donationsFailed} /> : donations.length === 0 ? <NothingHere>No donations yet.</NothingHere> : (
+                    <Table
+                        columns={[{ label: 'Amount', width: 110 }, { label: 'Message', flex: 1 }, { label: 'Date', width: 110 }]}
+                        rows={donations.map((d) => ({
+                            key: d.id,
+                            cells: [
+                                <Text style={t.strong}>{rm(d.amount)}</Text>,
+                                d.message || d.is_anonymous ? (
+                                    <View>
+                                        {!!d.message && <Text style={t.body}>"{d.message}"</Text>}
+                                        {d.is_anonymous ? <Text style={[t.small, { color: C.inkSoft }]}>Anonymous</Text> : null}
+                                    </View>
+                                ) : null,
+                                <Text style={[t.small, { color: C.inkSoft }]}>{formatDate(d.created_at)}</Text>,
+                            ],
+                        }))}
+                    />
+                )}
+            </Section>
         </View>
     );
 }
 
 const styles = StyleSheet.create({
-    container: { flex: 1, backgroundColor: COLORS.bg },
-    content: { padding: 16, paddingBottom: 48 },
-    demo: { fontSize: 11, color: COLORS.amber, fontWeight: '700', marginTop: 2, marginBottom: 10 },
-    stats: { flexDirection: 'row', backgroundColor: COLORS.card, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, paddingVertical: 12 },
-    stat: { flex: 1, alignItems: 'center' },
-    statValue: { fontSize: 14, fontWeight: '800', color: COLORS.text },
-    statLabel: { fontSize: 10, color: COLORS.muted, marginTop: 2, textAlign: 'center' },
-    switchRow: { flexDirection: 'row', alignItems: 'center', gap: 10, backgroundColor: COLORS.card, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, padding: 12, marginTop: 10 },
-    switchTitle: { fontSize: 13, fontWeight: '800', color: COLORS.text },
-    switchSub: { fontSize: 11, color: COLORS.muted, marginTop: 2 },
-    segment: { flexDirection: 'row', backgroundColor: COLORS.card, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, padding: 3, marginTop: 14 },
-    segBtn: { flex: 1, paddingVertical: 8, borderRadius: 9, alignItems: 'center' },
-    segBtnOn: { backgroundColor: COLORS.greenLight },
-    segText: { fontSize: 12, fontWeight: '600', color: COLORS.muted },
-    segTextOn: { color: COLORS.greenDark, fontWeight: '800' },
-    section: { fontSize: 14, fontWeight: '800', color: '#334155', marginTop: 16, marginBottom: 8 },
-    card: { backgroundColor: COLORS.card, borderRadius: 12, borderWidth: 1, borderColor: COLORS.border, padding: 12, marginBottom: 8, gap: 6 },
-    rowBetween: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-    inlineRow: { flexDirection: 'row', gap: 8, alignItems: 'center' },
-    cardTitle: { fontSize: 14, fontWeight: '800', color: COLORS.text },
-    cardValue: { fontSize: 13, fontWeight: '800', color: COLORS.greenDark },
-    meta: { fontSize: 12, color: COLORS.muted },
-    reason: { fontSize: 13, color: '#334155', fontStyle: 'italic' },
-    label: { fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 4 },
-    input: { backgroundColor: '#f8fafc', borderWidth: 1, borderColor: '#cbd5e1', borderRadius: 8, padding: 10, fontSize: 14 },
-    smallBtn: { backgroundColor: COLORS.green, borderRadius: 8, paddingVertical: 10, paddingHorizontal: 14 },
-    smallBtnText: { color: '#fff', fontWeight: '800', fontSize: 13 },
-    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-    chip: { paddingVertical: 6, paddingHorizontal: 10, borderRadius: 14, backgroundColor: '#e2e8f0' },
-    chipOn: { backgroundColor: COLORS.pink },
-    chipText: { fontSize: 12, color: '#334155', fontWeight: '600' },
-    chipTextOn: { color: '#fff', fontWeight: '800' },
-    checkRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-    checkText: { fontSize: 13, color: COLORS.text },
-    primaryBtn: { backgroundColor: COLORS.pink, borderRadius: 10, paddingVertical: 12, alignItems: 'center', marginTop: 4 },
-    primaryBtnText: { color: '#fff', fontWeight: '800' },
-    hint: { fontSize: 11, color: COLORS.muted },
-    deleteText: { color: COLORS.red, fontWeight: '700', fontSize: 12 },
-    linkText: { color: COLORS.green, fontWeight: '700', fontSize: 13 },
-    empty: { fontSize: 13, color: COLORS.muted, marginBottom: 8 },
-    badge: { fontSize: 11, fontWeight: '800', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 8, overflow: 'hidden', textTransform: 'capitalize' },
-    badgePending: { backgroundColor: COLORS.amberLight, color: COLORS.amber },
-    badgeOk: { backgroundColor: COLORS.greenLight, color: COLORS.greenDark },
-    badgeNo: { backgroundColor: COLORS.redLight, color: COLORS.red },
-    decBtn: { flex: 1, paddingVertical: 11, borderRadius: 10, alignItems: 'center', marginTop: 8 },
-    decText: { color: '#fff', fontWeight: '800' },
-    backdrop: { flex: 1, backgroundColor: 'rgba(15,23,42,0.5)', justifyContent: 'center', padding: 20 },
-    modal: { backgroundColor: '#fff', borderRadius: 14, padding: 18 },
-    modalTitle: { fontSize: 18, fontWeight: '800', color: COLORS.text },
+    pair: { flexDirection: 'row', gap: S.md },
+    promo: { paddingVertical: S.md, gap: S.xs },
+    promoWide: { flexDirection: 'row', alignItems: 'center', gap: S.lg },
+    promoActions: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: S.lg },
+    line: { borderTopWidth: 1, borderTopColor: C.line },
 });
