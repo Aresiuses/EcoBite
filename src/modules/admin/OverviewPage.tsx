@@ -1,4 +1,5 @@
 import React from 'react';
+import { rm } from '../../lib/money';
 import { ActivityIndicator, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
 import { A } from './theme';
@@ -30,7 +31,7 @@ export default function OverviewPage({ data, error, onOpen }: Props) {
         { label: 'CO₂e prevented', value: `${Number(data.co2_month).toFixed(1)} kg` },
         { label: 'Tapau Buddy meals', value: String(data.tapau_month) },
         { label: 'Active subscribers', value: String(data.subscribers) },
-        { label: 'Pay Forward pool', value: `RM${Number(data.payforward_pool).toFixed(2)}` },
+        { label: 'Pay Forward pool', value: rm(data.payforward_pool) },
     ];
 
     return (

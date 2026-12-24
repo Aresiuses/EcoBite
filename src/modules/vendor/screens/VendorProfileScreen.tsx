@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { rm } from '../../../lib/money';
 import {
     View, Text, TextInput, Switch, TouchableOpacity,
     ScrollView, StyleSheet, Alert, ActivityIndicator, Modal, FlatList
@@ -363,7 +364,7 @@ export default function VendorProfileScreen() {
                 <View key={item.id} style={styles.presetCard}>
                     <Text style={styles.presetTitle}>{item.item_name}</Text>
                     <Text style={styles.presetMeta}>
-                        {item.default_weight_kg} kg • RM {Number(item.default_price).toFixed(2)} •{' '}
+                        {item.default_weight_kg} kg • {rm(item.default_price)} •{' '}
                         {categoriesOf(item).join(', ') || 'no category'}
                     </Text>
                     {(item.allergens ?? []).length > 0 && (

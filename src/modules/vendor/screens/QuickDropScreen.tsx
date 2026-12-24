@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { rm } from '../../../lib/money';
 import {
     View, Text, TextInput, TouchableOpacity, ScrollView,
     StyleSheet, Alert, ActivityIndicator
@@ -303,7 +304,7 @@ export default function QuickDropScreen() {
                                 >
                                     <Text style={styles.presetChipTitle} numberOfLines={1}>{p.item_name}</Text>
                                     <Text style={styles.presetChipSub}>
-                                        {p.default_portions ?? 5}x · {isFreeTpl ? 'Free' : `RM ${Number(p.default_price).toFixed(2)}`}
+                                        {p.default_portions ?? 5}x · {isFreeTpl ? 'Free' : rm(p.default_price)}
                                         {' · '}{nearestWindow(p.default_expiry_minutes)}m
                                     </Text>
                                     {(p.use_count ?? 0) > 0 && (
@@ -402,7 +403,7 @@ export default function QuickDropScreen() {
                     onPress={() => setIsFree(!isFree)}
                 >
                     <Text style={[styles.freeToggleText, isFree && { color: '#fff' }]}>
-                        {isFree ? '✓ Free Aid (RM 0)' : 'Make Free'}
+                        {isFree ? `✓ Free Aid (${rm(0)})` : 'Make Free'}
                     </Text>
                 </TouchableOpacity>
             </View>

@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { rm } from '../../../lib/money';
 import {
     View, Text, TouchableOpacity, ScrollView, StyleSheet,
     ActivityIndicator, Alert, RefreshControl
@@ -287,7 +288,7 @@ export default function WasteAnalyticsScreen() {
                 </View>
                 <View style={styles.kpiCard}>
                     <Text style={[styles.kpiValue, { color: '#16a34a' }]}>
-                        RM {totalRevenueRecovered.toFixed(2)}
+                        {rm(totalRevenueRecovered)}
                     </Text>
                     <Text style={styles.kpiLabel}>Loss Recovered</Text>
                 </View>

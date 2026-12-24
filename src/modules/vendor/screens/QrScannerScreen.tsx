@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
+import { rm } from '../../../lib/money';
 import {
     View, Text, TouchableOpacity, StyleSheet, Alert,
     Switch, TextInput, ActivityIndicator, Modal, ScrollView
@@ -302,11 +303,11 @@ export default function QrScannerScreen() {
                                     {paymentInfo.portions}x {paymentInfo.item_name}
                                 </Text>
                                 <Text style={styles.payCollect}>
-                                    Collect RM{paymentInfo.to_collect.toFixed(2)} from the student
+                                    Collect {rm(paymentInfo.to_collect)} from the student
                                 </Text>
                                 {paymentInfo.covered > 0 && (
                                     <Text style={styles.payNote}>
-                                        💚 RM{paymentInfo.covered.toFixed(2)} is covered by Pay Forward. EcoBite pays your stall.
+                                        💚 {rm(paymentInfo.covered)} is covered by Pay Forward. EcoBite pays your stall.
                                     </Text>
                                 )}
                             </View>

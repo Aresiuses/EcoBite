@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useCallback } from 'react';
+import { rm } from '../../../lib/money';
 import {
     View, Text, TouchableOpacity, ScrollView, StyleSheet,
     Alert, ActivityIndicator, RefreshControl
@@ -215,7 +216,7 @@ export default function ActiveListingsScreen() {
                                     <Text style={styles.priceTag}>
                                         {Number(item.discounted_price) === 0
                                             ? 'FREE AID'
-                                            : `RM ${Number(item.discounted_price).toFixed(2)}`}{' '}
+                                            : rm(item.discounted_price)}{' '}
                                         • {item.weight_per_portion_kg} kg/portion
                                     </Text>
                                 </View>
