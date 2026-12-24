@@ -11,16 +11,6 @@ const CHANNEL_ID = 'voucher-reminders';
 const KIND = 'voucher-reminder';
 const DAY_MS = 24 * 60 * 60 * 1000;
 
-// Show reminders as a banner even when the app is open
-Notifications.setNotificationHandler({
-    handleNotification: async () => ({
-        shouldShowBanner: true,
-        shouldShowList: true,
-        shouldPlaySound: true,
-        shouldSetBadge: false,
-    }),
-});
-
 const voucherChannel = () => ensureChannel(CHANNEL_ID, 'Voucher reminders', 'Reminders before your EcoBite reward vouchers expire');
 
 /** Asks for notification permission once (Android 13+ needs the channel first). Returns true if allowed. */

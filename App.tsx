@@ -3,6 +3,7 @@ import { SafeAreaView, View, StyleSheet, Platform, StatusBar, ActivityIndicator 
 import { useFonts } from 'expo-font';
 import { Session } from '@supabase/supabase-js';
 import './src/lib/webAlert'; // pop-ups in the browser
+import './src/lib/foregroundNotices'; // phone notifications while the app is open
 import { supabase } from './src/lib/supabase';
 import AdminPanel from './src/modules/admin/AdminPanel';
 import AuthScreen from './src/modules/auth/AuthScreen';
@@ -12,7 +13,7 @@ import ActiveListingsScreen from './src/modules/vendor/screens/ActiveListingScre
 import QrScannerScreen from './src/modules/vendor/screens/QrScannerScreen';
 import WasteAnalyticsScreen from './src/modules/vendor/screens/WasteAnalyticsScreen';
 import StudentNavigator, { StudentTab } from './src/modules/student/StudentNavigator';
-import { C, FONT_FILES, TabBar, TabConfig, TopBar } from './src/ui';
+import { BannerHost, C, FONT_FILES, TabBar, TabConfig, TopBar } from './src/ui';
 
 type Role = 'student' | 'vendor' | 'admin';
 type VendorTab = 'quick-drop' | 'inventory' | 'scan' | 'analytics' | 'profile';
@@ -128,6 +129,7 @@ export default function App() {
                     onChange={setVendorTab}
                 />
             )}
+            {isStudent ? <BannerHost /> : null}
         </SafeAreaView>
     );
 }

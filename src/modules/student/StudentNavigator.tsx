@@ -15,6 +15,7 @@ import TapauChatModal from '../tapau/components/TapauChatModal';
 import { onTapauReminderTapped } from '../tapau/reminders';
 import { useTapau } from '../tapau/useTapau';
 import { reserveBlock } from '../tapau/reserveBlock';
+import { onBannerOpened, setOpenChat } from '../../lib/banner';
 
 export type StudentTab = 'feed' | 'passes' | 'impact' | 'plan' | 'profile';
 
@@ -26,6 +27,7 @@ interface Props {
 export default function StudentNavigator({ tab, onTabChange }: Props) {
     const [passesRefreshKey, setPassesRefreshKey] = useState(0);
     const [impactView, setImpactView] = useState<SustainabilityView>('impact');
+    const [impactKey, setImpactKey] = useState(0); // a new key opens impactView again when Impact is already on screen
     const [membershipKey, setMembershipKey] = useState(0);
     const [planView, setPlanView] = useState<MembershipView>('plan');
     const { profile, loading, reload, save } = useStudentProfile();
@@ -69,11 +71,21 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
     // v1.2: open Impact -> History, where the student can show the voucher QR
     const openVouchers = useCallback(() => {
         setImpactView('history');
+        setImpactKey((k) => k + 1);
         onTabChange?.('impact');
     }, [onTabChange]);
 
     // Tapping a reminder notification opens the vouchers
     useEffect(() => onVoucherReminderTapped(() => openVouchers()), [openVouchers]);
+
+    // The same places, from the banner shown while the app is open
+    useEffect(() => onBannerOpened((b) => {
+        if (b.kind === 'chat' && b.runId) openChat(b.runId);
+        else if (b.kind === 'tapau') onTabChange?.('passes');
+        else if (b.kind === 'voucher') openVouchers();
+    }), [openChat, onTabChange, openVouchers]);
+    const chatRun = chat?.run_id ?? null;
+    useEffect(() => setOpenChat(chatRun), [chatRun]);
 
     // Why this student can't reserve right now, if they can't (shown on Plan)
     const tapauDebt = tapau.cases.find((c) => !c.i_am_buddy && c.owes) ?? null;
@@ -135,7 +147,7 @@ export default function StudentNavigator({ tab, onTabChange }: Props) {
                     onTapauChat={openChat}
                 />
             )}
-            {tab === 'impact' && <SustainabilityNavigator studentId={profile?.id ?? null}
+            {tab === 'impact' && <SustainabilityNavigator key={impactKey} studentId={profile?.id ?? null}
                                                           ecoPoints={Number(profile?.eco_points ?? 0)}
                                                           desasiswa={profile?.desasiswa ?? null}
                                                           onProfileChanged={reload}
