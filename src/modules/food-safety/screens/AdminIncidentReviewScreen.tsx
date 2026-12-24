@@ -4,8 +4,11 @@
 // suspending the stall straight away. The stall is suspended only at the demerit limit, and
 // admins can reinstate it here. Rules live in supabase/migrations/food_safety_demerits.sql.
 import React, { useCallback, useEffect, useMemo, useState } from 'react';
-import { View, Text, FlatList, Pressable, StyleSheet, Alert, RefreshControl } from 'react-native';
+import { View, Text, Alert } from 'react-native';
 import { supabase } from '../../../lib/supabase';
+import { when } from '../../tapau/codes';
+import { AdminScroll, Button, C, CaseCard, Fact, LoadFailed, LoadingCards, NothingHere, PlainBar, Quote, S, Section, Table, Tag, TagRow, t } from '../../../ui';
+import { ISSUE_LABEL } from '../components/DemeritStatusCard';
 
 type Report = {
   id: string;
@@ -51,12 +54,16 @@ const SUSPEND_AT = 6; // preview only; the real limit comes back from the databa
 interface Props {
   /** v1.3 Admin Panel: food reports and stall demerits are separate pages. */
   show: 'reports' | 'stalls';
+  /** Reloads the counts in the menu. */
+  onDecided?: () => void;
 }
 
-export default function AdminIncidentReviewScreen({ show }: Props) {
+export default function AdminIncidentReviewScreen({ show, onDecided }: Props) {
   const [reports, setReports] = useState<Report[]>([]);
   const [stalls, setStalls] = useState<StallDemerits[]>([]);
   const [loading, setLoading] = useState(true);
+  const [loaded, setLoaded] = useState(false);
+  const [failed, setFailed] = useState<string | null>(null);
   const [busyId, setBusyId] = useState<string | null>(null);
 
   const load = useCallback(async () => {
@@ -73,8 +80,10 @@ export default function AdminIncidentReviewScreen({ show }: Props) {
     if (stallsRes.error) console.warn('[food-safety] demerit overview failed:', stallsRes.error.message);
     setReports((reportsRes.data as any) ?? []);
     setStalls(((stallsRes.data as StallDemerits[]) ?? []).map((r) => ({ ...r, active_points: Number(r.active_points) })));
+    setFailed((show === 'reports' ? reportsRes : stallsRes).error?.message ?? null);
     setLoading(false);
-  }, []);
+    setLoaded(true);
+  }, [show]);
 
   useEffect(() => { load(); }, [load]);
 
@@ -109,6 +118,7 @@ export default function AdminIncidentReviewScreen({ show }: Props) {
       }
     }
     load();
+    onDecided?.();
   };
 
   const confirmUphold = (report: Report) => {
@@ -122,6 +132,19 @@ export default function AdminIncidentReviewScreen({ show }: Props) {
       [
         { text: 'Cancel', style: 'cancel' },
         { text: 'Uphold', style: 'destructive', onPress: () => review(report, 'upheld') },
+      ],
+    );
+  };
+
+  const confirmDismiss = (report: Report) => {
+    const onHold = stalls.some((st) => st.vendor_id === report.vendor_id && st.is_suspended && st.suspension_reason !== 'demerits');
+    Alert.alert(
+      'Dismiss this report?',
+      `${vendorName(report.vendors)} gets no demerit points. You can't review this report again.` +
+        (onHold ? '\n\nThe stall is on hold. This may let it publish again.' : ''),
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Dismiss', style: 'destructive', onPress: () => review(report, 'dismissed') },
       ],
     );
   };
@@ -148,78 +171,73 @@ export default function AdminIncidentReviewScreen({ show }: Props) {
 
   const itemName = (l: any) => (Array.isArray(l) ? l[0] : l)?.item_name ?? 'Unknown item';
 
-  return (
-    <FlatList
-      data={show === 'reports' ? reports : []}
-      keyExtractor={(r) => r.id}
-      refreshControl={<RefreshControl refreshing={loading} onRefresh={load} />}
-      contentContainerStyle={{ padding: 16 }}
-      ListHeaderComponent={
-        show === 'stalls' && stalls.length > 0 ? (
-          <View style={{ marginBottom: 16 }}>
-            <Text style={s.section}>Stall demerits</Text>
-            {stalls.map((st) => (
-              <View key={st.vendor_id} style={[s.stall, st.is_suspended && s.stallSuspended]}>
-                <View style={{ flex: 1 }}>
-                  <Text style={s.title}>{st.stall_name}</Text>
-                  <Text style={s.meta}>
-                    {st.active_points}/{SUSPEND_AT} pts
-                    {st.is_suspended
-                      ? st.suspension_reason === 'demerits' ? ' · suspended (demerit limit)' : ' · on hold (pending review)'
-                      : ''}
-                  </Text>
-                  <View style={s.track}>
-                    <View
-                      style={[
-                        s.fill,
-                        { width: `${Math.min(1, st.active_points / SUSPEND_AT) * 100}%` },
-                        st.is_suspended && { backgroundColor: '#B42318' },
-                      ]}
-                    />
-                  </View>
-                </View>
-                {st.is_suspended && (
-                  <Pressable
-                    style={[s.reinstate, busyId === st.vendor_id && { opacity: 0.6 }]}
-                    disabled={busyId === st.vendor_id}
-                    onPress={() => confirmReinstate(st)}
-                  >
-                    <Text style={s.reinstateText}>Reinstate</Text>
-                  </Pressable>
-                )}
-              </View>
-            ))}
-          </View>
-        ) : undefined
-      }
-      ListEmptyComponent={loading ? undefined : (
-        show === 'reports' ? <Text style={s.empty}>No food reports are waiting.</Text>
-          : stalls.length === 0 ? <Text style={s.empty}>No stall has demerits or is suspended.</Text> : undefined
-      )}
-      renderItem={({ item }) => {
-        const add = DEMERIT_POINTS[item.issue_type] ?? 1;
-        const now = pointsByVendor[item.vendor_id] ?? 0;
-        const busy = busyId === item.id;
-        return (
-          <View style={s.card}>
-            <Text style={s.title}>{vendorName(item.vendors)}</Text>
-            <Text style={s.meta}>{itemName(item.listings)} · {item.issue_type.replace('_', ' ')} · {new Date(item.created_at).toLocaleString()}</Text>
-            {!!item.description && <Text style={s.body}>{item.description}</Text>}
-            <Text style={s.preview}>
-              Uphold adds +{add} pt{add === 1 ? '' : 's'} · stall now at {now}/{SUSPEND_AT}
-            </Text>
-            <View style={s.row}>
-              <Pressable style={[s.btn, s.uphold, busy && { opacity: 0.6 }]} disabled={busy} onPress={() => confirmUphold(item)}>
-                <Text style={s.btnText}>Uphold</Text>
-              </Pressable>
-              <Pressable style={[s.btn, s.dismiss, busy && { opacity: 0.6 }]} disabled={busy} onPress={() => review(item, 'dismissed')}>
-                <Text style={[s.btnText, { color: '#344054' }]}>Dismiss</Text>
-              </Pressable>
-            </View>
-          </View>
-        );
-      }}
+  const reportCase = (item: Report) => {
+    const add = DEMERIT_POINTS[item.issue_type] ?? 1;
+    const now = pointsByVendor[item.vendor_id] ?? 0;
+    const busy = busyId === item.id;
+    return (
+      <CaseCard
+        key={item.id} title={vendorName(item.vendors)}
+        decision={(
+          <>
+            <Text style={t.strong}>Uphold adds +{add} pt{add === 1 ? '' : 's'}</Text>
+            <Text style={t.body}>Stall now at {now}/{SUSPEND_AT}</Text>
+            <View style={{ marginBottom: S.sm }}><PlainBar share={now / SUSPEND_AT} tone={now >= SUSPEND_AT ? 'danger' : 'warning'} /></View>
+            <Button kind="danger" icon="alert-circle-outline" label="Uphold" disabled={busy} onPress={() => confirmUphold(item)} />
+            <Button kind="outline" label="Dismiss" disabled={busy} onPress={() => confirmDismiss(item)} />
+          </>
+        )}
+      >
+        <Fact label="Food">{itemName(item.listings)}</Fact>
+        <Fact label="Problem">{ISSUE_LABEL[item.issue_type] ?? item.issue_type.replace('_', ' ')}</Fact>
+        <Fact label="Reported">{when(item.created_at)}</Fact>
+        {item.description ? <Quote from="The student wrote">{item.description}</Quote>
+          : <Text style={[t.body, { color: C.inkSoft, marginTop: S.md }]}>The student did not write a description.</Text>}
+      </CaseCard>
+    );
+  };
+
+  const stallTable = () => (
+    <Table
+      columns={[{ label: 'Stall', flex: 4 }, { label: 'Demerit points', flex: 3 }, { label: 'Status', flex: 4 }, { label: '', width: 140, end: true }]}
+      rows={stalls.map((st) => ({
+        key: st.vendor_id,
+        cells: [
+          <View>
+            <Text style={t.strong}>{st.stall_name}</Text>
+            {st.campus_hub ? <Text style={[t.small, { color: C.inkSoft }]}>{st.campus_hub}</Text> : null}
+          </View>,
+          <View style={{ gap: S.xs }}>
+            <Text style={t.body}>{st.active_points}/{SUSPEND_AT} pts</Text>
+            <PlainBar share={st.active_points / SUSPEND_AT} tone={st.is_suspended ? 'danger' : 'warning'} />
+          </View>,
+          <TagRow>
+            {st.is_suspended
+              ? <Tag tone="danger" icon="ban" label={st.suspension_reason === 'demerits' ? 'Suspended (demerit limit)' : 'On hold (pending review)'} />
+              : <Tag label="Can publish" />}
+          </TagRow>,
+          st.is_suspended ? <Button label="Reinstate" disabled={busyId === st.vendor_id} onPress={() => confirmReinstate(st)} /> : null,
+        ],
+      }))}
     />
+  );
+
+  if (!loaded) return <AdminScroll><LoadingCards count={2} /></AdminScroll>;
+  return (
+    <AdminScroll refreshing={loading} onRefresh={load}>
+      {show === 'reports' ? (
+        <Section title="Waiting for a decision" count={failed ? undefined : reports.length}>
+          {failed ? <LoadFailed what="the reports" error={failed} />
+            : reports.length === 0 ? <NothingHere>No food reports are waiting.</NothingHere> : null}
+          {reports.map(reportCase)}
+        </Section>
+      ) : (
+        <Section title="Stall demerits" count={failed ? undefined : stalls.length}>
+          {failed ? <LoadFailed what="the stalls" error={failed} />
+            : stalls.length === 0 ? <NothingHere>No stall has demerits or is suspended.</NothingHere> : stallTable()}
+        </Section>
+      )}
+    </AdminScroll>
   );
 }
 
@@ -227,24 +245,3 @@ function vendorName(v: any) {
   const row = Array.isArray(v) ? v[0] : v;
   return row?.stall_name ?? 'Unknown stall';
 }
-
-const s = StyleSheet.create({
-  section: { fontSize: 13, fontWeight: '800', color: '#475467', marginBottom: 8, letterSpacing: 0.3 },
-  stall: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderColor: '#EAECF0', borderRadius: 12, padding: 12, marginBottom: 8 },
-  stallSuspended: { borderColor: '#FECDCA', backgroundColor: '#FEF3F2' },
-  track: { height: 6, borderRadius: 3, backgroundColor: '#EAECF0', overflow: 'hidden', marginTop: 6 },
-  fill: { height: 6, borderRadius: 3, backgroundColor: '#DC6803' },
-  reinstate: { backgroundColor: '#16a34a', paddingVertical: 8, paddingHorizontal: 12, borderRadius: 10 },
-  reinstateText: { color: '#fff', fontWeight: '700' },
-  card: { backgroundColor: '#fff', borderWidth: 1, borderColor: '#EAECF0', borderRadius: 12, padding: 14, marginBottom: 10 },
-  title: { fontSize: 16, fontWeight: '700' },
-  meta: { color: '#667085', marginTop: 2, fontSize: 13 },
-  body: { marginTop: 8, fontSize: 14 },
-  preview: { marginTop: 8, fontSize: 12, color: '#B54708', fontWeight: '600' },
-  row: { flexDirection: 'row', gap: 10, marginTop: 12 },
-  btn: { flex: 1, paddingVertical: 10, borderRadius: 10, alignItems: 'center' },
-  uphold: { backgroundColor: '#B42318' },
-  dismiss: { backgroundColor: '#F2F4F7' },
-  btnText: { color: '#fff', fontWeight: '600' },
-  empty: { textAlign: 'center', color: '#667085', marginTop: 40 },
-});

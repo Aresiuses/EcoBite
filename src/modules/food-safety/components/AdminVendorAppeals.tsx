@@ -1,9 +1,9 @@
 // Admin > Appeals: stalls asking to reopen, with their points and recent food reports.
 import React, { useCallback, useEffect, useState } from 'react';
-import { Alert, Text, TextInput, TouchableOpacity, View } from 'react-native';
+import { Alert, StyleSheet, Text, View } from 'react-native';
 import { supabase } from '../../../lib/supabase';
 import { when } from '../../tapau/codes';
-import { T, ts } from '../../tapau/styles';
+import { Button, C, CaseCard, Fact, Field, LoadFailed, LoadingCards, Notice, NothingHere, Quote, S, Section, Tag, TagRow, t } from '../../../ui';
 import { ISSUE_LABEL } from './DemeritStatusCard';
 
 interface Appeal {
@@ -21,13 +21,14 @@ interface Appeal {
     reports: { at: string; issue_type: string; description: string | null; status: string }[];
 }
 
-const STATUS: Record<string, string> = { open: 'not reviewed yet', upheld: 'upheld', dismissed: 'dismissed' };
+const STATUS: Record<string, string> = { open: 'Not reviewed yet', upheld: 'Upheld', dismissed: 'Dismissed' };
 
 interface Props { onDecided: () => void; onOpenReports: () => void }
 
 export default function AdminVendorAppeals({ onDecided, onOpenReports }: Props) {
     const [rows, setRows] = useState<Appeal[]>([]);
     const [loaded, setLoaded] = useState(false);
+    const [failed, setFailed] = useState<string | null>(null);
     const [notes, setNotes] = useState<Record<string, string>>({});
     const [busy, setBusy] = useState(false);
 
@@ -35,6 +36,7 @@ export default function AdminVendorAppeals({ onDecided, onOpenReports }: Props) 
         const { data, error } = await supabase.rpc('admin_vendor_appeals');
         if (error) console.warn('[food-safety] stall appeals failed:', error.message);
         else setRows((data ?? []) as Appeal[]);
+        setFailed(error?.message ?? null);
         setLoaded(true);
     }, []);
 
@@ -70,48 +72,60 @@ export default function AdminVendorAppeals({ onDecided, onOpenReports }: Props) 
         );
     }
 
-    if (!loaded) return null;
+    if (!loaded) return <LoadingCards count={1} />;
     return (
-        <View style={{ marginBottom: 16 }}>
-            <Text style={{ fontSize: 16, fontWeight: '700', color: T.text, marginBottom: 8 }}>Stall appeals ({rows.length})</Text>
-            {rows.length === 0 ? <Text style={{ color: T.muted, fontSize: 14, marginBottom: 12 }}>No stall appeals are waiting.</Text> : null}
+        <Section title="Stall appeals" count={failed ? undefined : rows.length}>
+            {failed ? <LoadFailed what="the stall appeals" error={failed} /> : rows.length === 0 ? <NothingHere>No stall appeals are waiting.</NothingHere> : null}
             {rows.map((a) => (
-                <View key={a.appeal_id} style={[ts.card, { backgroundColor: '#fff', borderColor: T.border }]}>
-                    <Text style={ts.memberName}>{a.stall_name}{a.campus_hub ? ` · ${a.campus_hub}` : ''}</Text>
-                    <Text style={ts.small}>{a.owner_email} · sent {when(a.sent_at)}</Text>
-                    <Text style={[ts.body, { fontSize: 15 }]}>"{a.message}"</Text>
+                <CaseCard
+                    key={a.appeal_id} title={a.stall_name} tags={<Tag tone="danger" label={a.over_limit ? 'Suspended' : 'On hold'} />}
+                    decision={(
+                        <>
+                            {a.open_reports > 0 ? (
+                                <Notice
+                                    icon="alert-circle-outline" tone="warning" onPress={onOpenReports}
+                                    title={`${a.open_reports} food ${a.open_reports === 1 ? 'report is' : 'reports are'} not reviewed yet.`} text="Open Food reports"
+                                />
+                            ) : null}
+                            <Field
+                                label="Note to the vendor (needed to reject)" multiline maxLength={300}
+                                value={notes[a.appeal_id] ?? ''} onChangeText={(v) => setNotes((n) => ({ ...n, [a.appeal_id]: v }))}
+                            />
+                            <Button icon="checkmark" label="Reopen stall" disabled={busy} onPress={() => decide(a, true)} />
+                            <Button kind="outlineDanger" icon="close" label="Reject" disabled={busy} onPress={() => decide(a, false)} />
+                        </>
+                    )}
+                >
+                    {a.campus_hub ? <Fact label="Cafeteria">{a.campus_hub}</Fact> : null}
+                    <Fact label="Email">{a.owner_email}</Fact>
+                    <Fact label="Sent">{when(a.sent_at)}</Fact>
+                    <Quote from="The vendor's appeal">"{a.message}"</Quote>
 
-                    <Text style={[ts.memberName, { marginTop: 12 }]}>Before you decide</Text>
-                    <Text style={ts.small}>{a.over_limit ? 'Suspended: demerit limit reached' : 'On hold: several students reported a problem'}</Text>
-                    <Text style={ts.small}>Demerit points: {a.points} of {a.suspend_at}</Text>
-                    <Text style={ts.small}>Earlier appeals: {a.earlier_appeals}</Text>
-                    {a.open_reports > 0 ? (
-                        <TouchableOpacity onPress={onOpenReports} accessibilityRole="button">
-                            <Text style={[ts.danger, { fontSize: 13, marginTop: 6 }]}>
-                                {a.open_reports} food {a.open_reports === 1 ? 'report is' : 'reports are'} not reviewed yet. Open Food reports ›
-                            </Text>
-                        </TouchableOpacity>
-                    ) : null}
+                    <Text style={[t.strong, s.head]}>Before you decide</Text>
+                    <Fact label="Why it is closed">{a.over_limit ? 'Suspended: demerit limit reached' : 'On hold: several students reported a problem'}</Fact>
+                    <Fact label="Demerit points">{a.points} of {a.suspend_at}</Fact>
+                    <Fact label="Earlier appeals">{a.earlier_appeals}</Fact>
 
-                    <Text style={[ts.memberName, { marginTop: 12 }]}>Food reports, last 90 days</Text>
-                    {a.reports.length === 0 ? <Text style={ts.small}>None.</Text> : null}
+                    <Text style={[t.strong, s.head]}>Food reports, last 90 days</Text>
+                    {a.reports.length === 0 ? <Text style={t.body}>None.</Text> : null}
                     {a.reports.map((r, i) => (
-                        <Text key={i} style={ts.small}>
-                            {when(r.at)} · {ISSUE_LABEL[r.issue_type] ?? r.issue_type} · {STATUS[r.status] ?? r.status}{r.description ? `. "${r.description}"` : ''}
-                        </Text>
+                        <View key={i} style={[s.event, i > 0 && s.line]}>
+                            <TagRow style={{ alignItems: 'center' }}>
+                                <Text style={t.strong}>{ISSUE_LABEL[r.issue_type] ?? r.issue_type}</Text>
+                                <Tag tone={r.status === 'open' ? 'warning' : r.status === 'upheld' ? 'danger' : 'neutral'} label={STATUS[r.status] ?? r.status} />
+                                <Text style={[t.small, { color: C.inkSoft }]}>{when(r.at)}</Text>
+                            </TagRow>
+                            {r.description ? <Text style={t.body}>"{r.description}"</Text> : null}
+                        </View>
                     ))}
-
-                    <TextInput
-                        style={[ts.input, { marginTop: 12 }]} multiline maxLength={300}
-                        value={notes[a.appeal_id] ?? ''} onChangeText={(v) => setNotes((n) => ({ ...n, [a.appeal_id]: v }))}
-                        placeholder="Note to the vendor (needed to reject)"
-                    />
-                    <View style={ts.row}>
-                        <TouchableOpacity style={[ts.btn, { flex: 1, backgroundColor: T.green }]} disabled={busy} onPress={() => decide(a, true)}><Text style={ts.btnText}>Reopen stall</Text></TouchableOpacity>
-                        <TouchableOpacity style={[ts.btn, { flex: 1, backgroundColor: T.red }]} disabled={busy} onPress={() => decide(a, false)}><Text style={ts.btnText}>Reject</Text></TouchableOpacity>
-                    </View>
-                </View>
+                </CaseCard>
             ))}
-        </View>
+        </Section>
     );
 }
+
+const s = StyleSheet.create({
+    head: { marginTop: S.lg },
+    event: { paddingVertical: S.sm, gap: 2 },
+    line: { borderTopWidth: 1, borderTopColor: C.line },
+});
