@@ -86,10 +86,10 @@ export function StatRow({ label, value, last }: { label: string; value: string; 
 }
 
 /** A plain progress or comparison bar. Its number is always written next to it. Never the bitten TimeStrip. */
-export function PlainBar({ share }: { share: number }) {
+export function PlainBar({ share, tone = 'good' }: { share: number; tone?: 'good' | 'warning' | 'danger' }) {
     return (
-        <View style={s.bar} importantForAccessibility="no" aria-hidden>
-            <View style={[s.barFill, { width: `${Math.min(1, Math.max(0, share)) * 100}%` }]} />
+        <View style={[s.bar, tone !== 'good' && { backgroundColor: C.line }]} importantForAccessibility="no" aria-hidden>
+            <View style={[s.barFill, tone !== 'good' && { backgroundColor: tone === 'danger' ? C.cili : C.kunyit }, { width: `${Math.min(1, Math.max(0, share)) * 100}%` }]} />
         </View>
     );
 }

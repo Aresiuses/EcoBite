@@ -7,12 +7,13 @@ import type { IconName } from './Button';
 import { C, S, t } from './theme';
 
 /** The logo made simple enough for a small size: lunchbox, smile, bitten leaf. */
-export function Mark({ size = 36 }: { size?: number }) {
+export function Mark({ size = 36, onInk }: { size?: number; onInk?: boolean }) {
     const line = { stroke: C.ink, strokeWidth: 2.5, strokeLinejoin: 'round', strokeLinecap: 'round' } as const;
+    const edge = { ...line, stroke: onInk ? C.card : C.ink }; // on the dark admin menu a dark outline would vanish
     return (
         <Svg width={size} height={size} viewBox="0 0 48 48" aria-hidden>
-            <Path d="M20 21C16 9 26 4 33 4.5a4 4 0 0 0 5 4 4 4 0 0 0 4.5 4C43 19 37 24 28 23Z" fill={C.leaf} {...line} />
-            <Path d="M5 21h38l-3 19a5 5 0 0 1-5 4H13a5 5 0 0 1-5-4Z" fill="#FAC264" {...line} />
+            <Path d="M20 21C16 9 26 4 33 4.5a4 4 0 0 0 5 4 4 4 0 0 0 4.5 4C43 19 37 24 28 23Z" fill={C.leaf} {...edge} />
+            <Path d="M5 21h38l-3 19a5 5 0 0 1-5 4H13a5 5 0 0 1-5-4Z" fill="#FAC264" {...edge} />
             <Path d="M14 31q2.500-3 5 0M29 31q2.500-3 5 0M20 35q4 4 8 0" fill="none" {...line} />
         </Svg>
     );
@@ -49,7 +50,7 @@ export function TabBar<K extends string>({ tabs, activeTab, onChange }: { tabs: 
                 return (
                     <Pressable
                         key={tab.key} style={s.tab} onPress={() => onChange(tab.key)}
-                        accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected: on }}
+                        accessibilityRole="tab" accessibilityLabel={tab.label} accessibilityState={{ selected: on }} aria-selected={on}
                     >
                         <View style={[s.tabIcon, on && { backgroundColor: C.leafTint }]}>
                             <Ionicons name={on ? tab.activeIcon : tab.inactiveIcon} size={22} color={on ? C.ink : C.inkSoft} />

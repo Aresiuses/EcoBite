@@ -174,7 +174,7 @@ objects are removed as their last screens move over.
 
 | Component | Notes |
 |---|---|
-| `Button` | main, outline, quiet, danger; built-in loading and disabled states. One main per card |
+| `Button` | main, outline, quiet, danger, outlineDanger; built-in loading and disabled states. One main per card |
 | `Card` | plain, `tray`, `warning`, `danger`; optional bitten corner |
 | `Notice` | icon, title, text, optional tap. Replaces today's banner styles |
 | `BannerHost` | dark banner at the top while the app is open: chat, Tapau and voucher reminders. 6 seconds, with a close button. Replaces the phone pop-up only while the app is open |
@@ -189,7 +189,10 @@ objects are removed as their last screens move over.
 | `TopBar`, `TabBar`, `Segments` | app header, bottom tabs, tabs inside a screen |
 | `Stepper`, `Checkbox`, `Radio`, `SwitchRow` | 44 px targets, with screen reader labels |
 | `StatRow` | label on the left, number on the right. Replaces grids of small stat cards |
-| `PlainBar` | progress and ranks (points, desasiswa). Never the bite; the number is always written next to it |
+| `PlainBar` | progress and ranks (points, desasiswa); orange for demerits, red once suspended. Never the bite; the number is always written next to it |
+| `CaseCard`, `Fact`, `Quote` | Admin: one case. Facts and people's own words on the left, the decision on the right; on a phone the decision comes below |
+| `Table` | Admin: aligned columns from 1000 px, one small card per row below that |
+| `AdminScroll`, `Columns`, `Section`, `NothingHere`, `LoadFailed` | Admin: page, side column, heading with a count, "nothing is waiting", and "could not load". The last two are never mixed up |
 | `EmptyState` | says what will appear here and the one thing to do. No illustration |
 | `Loading` | grey shapes of the real layout for lists; a spinner only inside buttons |
 
@@ -241,6 +244,11 @@ the advice before the chart. Stall separates the profile from the presets.
 waiting on the left and this month's figures on the right. Reports, disputes, appeals and refunds
 show evidence on the left and the decision on the right. Long lists become rows with aligned
 columns. Below 820 px everything becomes one column with a menu button.
+
+In the Admin Panel a decision that punishes never looks like the one that approves, even in greyscale: approving is
+filled green with a tick, punishing next to it is a red outline with an icon. Where neither is the "approve" choice
+(Uphold or Dismiss a food report), Uphold is filled red and Dismiss is a plain outline. The pop-up that confirms a
+punishment, or something that can't be undone such as Dismiss, has a red button.
 
 ## 10. Who reviews what
 

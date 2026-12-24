@@ -50,7 +50,7 @@ interface TickProps {
 
 export function Checkbox({ on, onPress, label, children }: TickProps) {
     return (
-        <Pressable style={s.tick} onPress={onPress} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked: on }}>
+        <Pressable style={s.tick} onPress={onPress} accessibilityRole="checkbox" accessibilityLabel={label} accessibilityState={{ checked: on }} aria-checked={on}>
             <Ionicons name={on ? 'checkbox' : 'square-outline'} size={24} color={on ? C.action : C.field} />
             <View style={{ flex: 1 }}>{children ?? <Text style={t.body}>{label}</Text>}</View>
         </Pressable>
@@ -61,7 +61,7 @@ export function Radio({ on, onPress, label, icon }: TickProps & { icon?: IconNam
     return (
         <Pressable
             style={[s.radio, on && { borderColor: C.ink }]}
-            onPress={onPress} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: on }}
+            onPress={onPress} accessibilityRole="radio" accessibilityLabel={label} accessibilityState={{ checked: on }} aria-checked={on}
         >
             <Ionicons name={on ? 'radio-button-on' : 'radio-button-off'} size={22} color={on ? C.ink : C.field} />
             <Text style={[on ? t.strong : t.body, { flex: 1 }]}>{label}</Text>
@@ -95,7 +95,7 @@ export function Segments<K extends string>({ items, value, onChange }: SegmentsP
             {items.map((i) => {
                 const on = i.key === value;
                 return (
-                    <Pressable key={i.key} style={[s.segment, on && { backgroundColor: C.ink }]} onPress={() => onChange(i.key)} accessibilityRole="tab" accessibilityState={{ selected: on }}>
+                    <Pressable key={i.key} style={[s.segment, on && { backgroundColor: C.ink }]} onPress={() => onChange(i.key)} accessibilityRole="tab" accessibilityState={{ selected: on }} aria-selected={on}>
                         <Text numberOfLines={1} style={[t.smallStrong, { color: on ? C.card : C.ink }]}>{i.label}</Text>
                     </Pressable>
                 );

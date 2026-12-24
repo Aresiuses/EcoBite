@@ -6,6 +6,7 @@ export { default as Card } from './Card';
 export { default as Field } from './Field';
 export { default as Sheet, FullSheet, QrPanel } from './Sheet';
 export { default as TimeStrip, timeWords } from './TimeStrip';
+export * from './Admin';
 export * from './Bars';
 export * from './Bits';
 export * from './Choice';
